@@ -1,4 +1,329 @@
 
+do
+	local RS = game:GetService("ReplicatedStorage")
+	local lp = game:GetService("Players").LocalPlayer
+	local state = { netFolder = nil, attack = nil, hit = nil, idRemote = nil, idValue = nil, scanned = false }
+	local watch = { mob = nil, health = 0, count = 0 }
+
+	local function findNet(name)
+		local folder = state.netFolder
+		if not folder then
+			return nil
+		end
+		local direct = folder:FindFirstChild(name)
+		if direct then
+			return direct
+		end
+		for _, item in ipairs(folder:GetDescendants()) do
+			if item:IsA("RemoteEvent") and item.Name == name then
+				return item
+			end
+		end
+		return nil
+	end
+	local function scanRemote(item)
+		if item:IsA("RemoteEvent") and item:GetAttribute("Id") then
+			state.idRemote, state.idValue = item, item:GetAttribute("Id")
+		end
+	end
+	local function setup()
+		if state.attack and state.hit then
+			return true
+		end
+		local modules = RS:FindFirstChild("Modules")
+		state.netFolder = state.netFolder or (modules and modules:FindFirstChild("Net"))
+		if not state.netFolder then
+			return false
+		end
+		state.attack = state.attack or findNet("RE/RegisterAttack")
+		state.hit = state.hit or findNet("RE/RegisterHit")
+		if not state.scanned then
+			state.scanned = true
+			for _, folderName in ipairs({ "Util", "Common", "Remotes", "Assets", "FX" }) do
+				local folder = RS:FindFirstChild(folderName)
+				if folder then
+					for _, child in ipairs(folder:GetChildren()) do
+						scanRemote(child)
+					end
+					folder.ChildAdded:Connect(scanRemote)
+				end
+			end
+			pcall(function()
+				require(state.netFolder):RemoteEvent("RegisterHit", true)
+			end)
+		end
+		return state.attack ~= nil and state.hit ~= nil
+	end
+
+	-- returns true when an attack was sent for the mob that owns targetPart
+	getgenv().KhangHit = function(targetPart)
+		if getgenv().KhangNewHit == false or not targetPart or not setup() then
+			return false
+		end
+		local model = targetPart.Parent
+		local enemies = workspace:FindFirstChild("Enemies")
+		local char = lp.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not (model and enemies and root and model.Parent == enemies) then
+			return false
+		end
+		local range = tonumber(getgenv().KhangAttackRange) or 60
+		local parts, mobs = {}, 0
+		for _, mob in ipairs(enemies:GetChildren()) do
+			if mob.Name == model.Name then
+				local humanoid = mob:FindFirstChildOfClass("Humanoid")
+				local hrp = mob:FindFirstChild("HumanoidRootPart")
+				if humanoid and hrp and humanoid.Health > 0 and (getgenv().KhangFarmBoss or not string.find(humanoid.DisplayName, "Boss", 1, true)) and (hrp.Position - root.Position).Magnitude <= range then
+					mobs = mobs + 1
+					for _, bp in ipairs(mob:GetChildren()) do
+						if bp:IsA("BasePart") then
+							table.insert(parts, { mob, bp })
+						end
+					end
+					if mobs >= 8 then
+						break
+					end
+				end
+			end
+		end
+		if #parts == 0 then
+			return false
+		end
+
+		local humanoid = model:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			if watch.mob ~= model then
+				watch.mob, watch.health, watch.count = model, humanoid.Health, 0
+			elseif humanoid.Health < watch.health then
+				watch.health, watch.count = humanoid.Health, 0
+			else
+				watch.count = watch.count + 1
+				if watch.count >= 12 then
+					getgenv().KhangNewHit = false
+					warn("[KhangHub] the new attack format did no damage in 12 hits; using the old format")
+					return false
+				end
+			end
+		end
+
+		local head = parts[1][1]:FindFirstChild("Head") or parts[1][2]
+		state.attack:FireServer(0.1)
+		state.hit:FireServer(head, parts, {}, tostring(lp.UserId):sub(2, 4) .. tostring(coroutine.running()):sub(11, 15))
+		if state.idRemote and state.idValue then
+			local seed = 0
+			local seedRemote = state.netFolder:FindFirstChild("seed")
+			if seedRemote then
+				local ok, value = pcall(function()
+					return seedRemote:InvokeServer()
+				end)
+				if ok and tonumber(value) then
+					seed = value
+				end
+			end
+			local remote = (cloneref and cloneref(state.idRemote)) or state.idRemote
+			local name = string.gsub("RE/RegisterHit", ".", function(c)
+				return string.char(bit32.bxor(string.byte(c), math.floor(workspace:GetServerTimeNow() / 10 % 10) + 1))
+			end)
+			remote:FireServer(name, bit32.bxor(state.idValue + 909090, seed * 2), head, parts)
+		end
+		return true
+	end
+end
+
+-- Potato mode: runs first, before the hub builds its UI. Generic Roblox techniques (not from the scripts you sent).
+-- Set getgenv().KhangPotato = false before loading to skip it. Lowering quality cannot be undone without rejoining.
+do
+	local perf = { done = false, fx = false }
+	getgenv().KhangPerf = perf
+	local function disableEffect(item)
+		if item:IsA("ParticleEmitter") or item:IsA("Trail") or item:IsA("Beam") or item:IsA("Fire") or item:IsA("Smoke") or item:IsA("Sparkles") then
+			item.Enabled = false
+		end
+	end
+	function perf.Low()
+		if perf.done then
+			return
+		end
+		perf.done = true
+		pcall(function()
+			settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+		end)
+		pcall(function()
+			local Lighting = game:GetService("Lighting")
+			Lighting.GlobalShadows = false
+			Lighting.FogEnd = 9e9
+			for _, effect in ipairs(Lighting:GetChildren()) do
+				if effect:IsA("PostEffect") or effect:IsA("Clouds") then
+					effect.Enabled = false
+				elseif effect:IsA("Atmosphere") then
+					effect.Density = 0
+					effect.Haze = 0
+				end
+			end
+		end)
+		pcall(function()
+			local terrain = workspace.Terrain
+			terrain.WaterWaveSize = 0
+			terrain.WaterWaveSpeed = 0
+			terrain.WaterReflectance = 0
+			terrain.WaterTransparency = 0
+			if sethiddenproperty then
+				sethiddenproperty(terrain, "Decoration", false)
+			end
+		end)
+		task.spawn(function()
+			local count = 0
+			for _, item in ipairs(workspace:GetDescendants()) do
+				if item:IsA("BasePart") and item ~= workspace.Terrain then
+					pcall(function()
+						item.Material = Enum.Material.SmoothPlastic
+						item.Reflectance = 0
+						item.CastShadow = false
+					end)
+				end
+				count = count + 1
+				if count % 400 == 0 then
+					task.wait()
+				end
+			end
+		end)
+	end
+	function perf.Fx()
+		if perf.fx then
+			return
+		end
+		perf.fx = true
+		task.spawn(function()
+			local count = 0
+			for _, item in ipairs(workspace:GetDescendants()) do
+				pcall(disableEffect, item)
+				count = count + 1
+				if count % 400 == 0 then
+					task.wait()
+				end
+			end
+		end)
+		perf.Conn = workspace.DescendantAdded:Connect(function(item)
+			pcall(disableEffect, item)
+		end)
+	end
+	local GRAY = Color3.fromRGB(140, 140, 140)
+	local DARK = Color3.fromRGB(100, 100, 100)
+	-- characters, humanoid models and enemy/npc folders are left alone, as in the file you sent
+	local function protected(item)
+		local Players = game:GetService("Players")
+		local node = item
+		while node and node ~= workspace do
+			if node:IsA("Model") and (Players:GetPlayerFromCharacter(node) or node:FindFirstChildOfClass("Humanoid")) then
+				return true
+			end
+			local name = string.lower(node.Name)
+			if name == "enemies" or name == "enemy" or name == "npcs" or name == "npc" or name == "mobs" then
+				return true
+			end
+			node = node.Parent
+		end
+		return false
+	end
+	local function grayOne(item)
+		if item:IsA("BasePart") then
+			if item ~= workspace.Terrain and not protected(item) then
+				pcall(function()
+					item.Material = Enum.Material.Plastic
+					item.Color = GRAY
+					item.Reflectance = 0
+					item.CastShadow = false
+					if item:IsA("MeshPart") then
+						item.TextureID = ""
+					end
+				end)
+			end
+		elseif item:IsA("Decal") or item:IsA("Texture") then
+			if not protected(item) then
+				pcall(function()
+					item.Transparency = 1
+				end)
+			end
+		elseif item:IsA("SurfaceAppearance") then
+			if not protected(item) then
+				pcall(function()
+					item.ColorMap = ""
+					item.NormalMap = ""
+					item.RoughnessMap = ""
+					item.MetalnessMap = ""
+				end)
+			end
+		elseif item:IsA("PointLight") or item:IsA("SpotLight") or item:IsA("SurfaceLight") then
+			pcall(function()
+				item.Enabled = false
+			end)
+		end
+	end
+	function perf.Gray()
+		if perf.gray then
+			return
+		end
+		perf.gray = true
+		pcall(function()
+			local Lighting = game:GetService("Lighting")
+			Lighting.Ambient = DARK
+			Lighting.OutdoorAmbient = DARK
+			Lighting.Brightness = 2
+			Lighting.EnvironmentDiffuseScale = 0
+			Lighting.EnvironmentSpecularScale = 0
+			Lighting.ExposureCompensation = 0
+			Lighting.GlobalShadows = false
+			Lighting.FogEnd = 100000
+			Lighting.FogStart = 100000
+			Lighting.ClockTime = 12
+			Lighting.ShadowSoftness = 0
+			Lighting.Outlines = false
+		end)
+		pcall(function()
+			workspace.CurrentCamera.ClearColor = DARK
+		end)
+		pcall(function()
+			local terrain = workspace.Terrain
+			terrain.WaterWaveSize = 0
+			terrain.WaterWaveSpeed = 0
+			terrain.WaterReflectance = 0
+			terrain.WaterTransparency = 1
+			if sethiddenproperty then
+				sethiddenproperty(terrain, "Decoration", false)
+			end
+		end)
+		task.spawn(function()
+			local count = 0
+			for _, item in ipairs(workspace:GetDescendants()) do
+				grayOne(item)
+				count = count + 1
+				if count % 300 == 0 then
+					task.wait()
+				end
+			end
+		end)
+		perf.GrayConn = workspace.DescendantAdded:Connect(function(item)
+			grayOne(item)
+		end)
+	end
+	function perf.Stop()
+		if perf.Conn then
+			perf.Conn:Disconnect()
+			perf.Conn = nil
+		end
+		if perf.GrayConn then
+			perf.GrayConn:Disconnect()
+			perf.GrayConn = nil
+		end
+	end
+	if getgenv().KhangPotato ~= false then
+		pcall(perf.Low)
+		pcall(perf.Fx)
+		if setfpscap then
+			pcall(setfpscap, 30)
+		end
+	end
+end
 
 if (function()
 	if typeof(game) == "Instance" then
@@ -109,8 +434,8 @@ local SETTINGS = {
 	SaveDir = "Khang",
 	ToggleKey = Enum.KeyCode.LeftControl,
 	Accent = Color3.fromRGB(0, 255, 255),
-	Teal = Color3.fromRGB(0, 255, 255),
-	Purple = Color3.fromRGB(0, 200, 210),
+	Teal = Color3.fromRGB(62, 170, 176),
+	Purple = Color3.fromRGB(140, 144, 150),
 	TabWidth = 150,
 	-- Your own faded picture (an rbxassetid you have the rights to). Empty = none.
 	BackgroundImage = "",
@@ -261,46 +586,42 @@ local function loadRedz()
 	return chunk(), hasSelect
 end
 
--- Fluent teal glass base with ZyronX purple headers. Colors are estimated by eye from your screenshots.
+-- Graphite surfaces with one muted accent. Plain on purpose: flat colors, hairline borders, no glow, no gradients.
 local function registerTheme(lib)
 	local base = lib.Themes and lib.Themes.Darker
 	if not base then
 		warnOnce("theme", "redzlib has no Darker theme to clone; keeping its default look.")
-		return
+		return nil
 	end
 	local theme = deepClone(base)
-	theme.Name = "KhangBlackCyan"
+	theme.Name = "KhangGraphite"
 
 	local c = theme.Colors
-	c.Background = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(12, 12, 14)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(16, 16, 18)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(12, 12, 14)),
-	})
+	c.Background = ColorSequence.new(Color3.fromRGB(20, 21, 24))
 	c.Primary = SETTINGS.Teal
-	c.OnPrimary = Color3.fromRGB(120, 125, 130)
-	c.ScrollBar = SETTINGS.Teal
-	c.Stroke = Color3.fromRGB(34, 34, 40)
-	c.Icons = Color3.fromRGB(225, 230, 232)
-	c.Link = SETTINGS.Purple
-	c.JoinButton = Color3.fromRGB(0, 130, 140)
-	c.Dialog.Background = Color3.fromRGB(16, 16, 18)
-	c.Buttons.Default = Color3.fromRGB(20, 20, 24)
-	c.Buttons.Holding = Color3.fromRGB(30, 32, 38)
-	c.Border.Default = Color3.fromRGB(0, 110, 120)
+	c.OnPrimary = Color3.fromRGB(120, 124, 130)
+	c.ScrollBar = Color3.fromRGB(70, 74, 82)
+	c.Stroke = Color3.fromRGB(44, 46, 52)
+	c.Icons = Color3.fromRGB(190, 194, 200)
+	c.Link = Color3.fromRGB(170, 174, 180)
+	c.JoinButton = Color3.fromRGB(52, 56, 62)
+	c.Dialog.Background = Color3.fromRGB(24, 25, 28)
+	c.Buttons.Default = Color3.fromRGB(28, 29, 33)
+	c.Buttons.Holding = Color3.fromRGB(36, 38, 43)
+	c.Border.Default = Color3.fromRGB(44, 46, 52)
 	c.Border.Holding = SETTINGS.Teal
-	c.Text.Dark = Color3.fromRGB(210, 214, 218)
-	c.Text.Darker = Color3.fromRGB(150, 154, 160)
-	c.Slider.SliderBar = Color3.fromRGB(40, 70, 75)
-	c.Dropdown.Holder = Color3.fromRGB(16, 16, 18)
+	c.Text.Dark = Color3.fromRGB(214, 216, 220)
+	c.Text.Darker = Color3.fromRGB(140, 144, 150)
+	c.Slider.SliderBar = Color3.fromRGB(52, 56, 62)
+	c.Dropdown.Holder = Color3.fromRGB(24, 25, 28)
 
-	theme.Font.Bold = Enum.Font.GothamBold
-	theme.Font.ExtraBold = Enum.Font.GothamBlack
-	theme.Font.SliderValue = Enum.Font.GothamBold
+	theme.Font.Bold = Enum.Font.BuilderSansBold
+	theme.Font.ExtraBold = Enum.Font.BuilderSansExtraBold
+	theme.Font.SliderValue = Enum.Font.BuilderSansBold
 	theme.BackgroundTransparency = 0
 
-	lib.Themes.KhangBlackCyan = theme
-	lib.Default.Theme = "KhangBlackCyan"
+	lib.Themes.KhangGraphite = theme
+	lib.Default.Theme = "KhangGraphite"
 	lib.Default.TabSize = SETTINGS.TabWidth
 	return theme
 end
@@ -326,7 +647,7 @@ end
 local function styleHeader(label)
 	label.TextSize = 11
 	label.TextColor3 = SETTINGS.Purple
-	label.Font = Enum.Font.GothamBold
+	label.Font = Enum.Font.BuilderSansBold
 end
 
 local function decorate(win, rw, gui)
@@ -336,13 +657,13 @@ local function decorate(win, rw, gui)
 
 	local corner = window:FindFirstChildOfClass("UICorner")
 	if corner then
-		corner.CornerRadius = UDim.new(0, 14)
+		corner.CornerRadius = UDim.new(0, 8)
 	end
 
 	newInstance("UIStroke", {
 		Thickness = 1,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Color = Color3.fromRGB(0, 160, 170),
+		Color = Color3.fromRGB(50, 52, 58),
 	}, window)
 
 	local comps = window:FindFirstChild("Components")
@@ -359,10 +680,10 @@ local function decorate(win, rw, gui)
 			Name = "ProfileCard",
 			LayoutOrder = -2,
 			Size = UDim2.new(1, 0, 0, 44),
-			BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+			BackgroundColor3 = Color3.fromRGB(28, 29, 33),
 		}, scroll)
 		newInstance("UICorner", { CornerRadius = UDim.new(0, 10) }, card)
-		newInstance("UIStroke", { Color = Color3.fromRGB(0, 110, 120), Thickness = 1 }, card)
+		newInstance("UIStroke", { Color = Color3.fromRGB(44, 46, 52), Thickness = 1 }, card)
 		local avatar = newInstance("ImageLabel", {
 			Size = UDim2.fromOffset(30, 30),
 			Position = UDim2.new(0, 7, 0.5, 0),
@@ -376,7 +697,7 @@ local function decorate(win, rw, gui)
 			BackgroundTransparency = 1,
 			Text = lp.DisplayName,
 			TextSize = 12,
-			Font = Enum.Font.GothamBold,
+			Font = Enum.Font.BuilderSansBold,
 			TextColor3 = Color3.new(1, 1, 1),
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd,
@@ -387,7 +708,7 @@ local function decorate(win, rw, gui)
 			BackgroundTransparency = 1,
 			Text = "Member",
 			TextSize = 10,
-			Font = Enum.Font.GothamMedium,
+			Font = Enum.Font.BuilderSansMedium,
 			TextColor3 = Color3.fromRGB(150, 154, 160),
 			TextXAlignment = Enum.TextXAlignment.Left,
 		}, card)
@@ -405,10 +726,10 @@ local function decorate(win, rw, gui)
 			Name = "TabSearch",
 			LayoutOrder = -1,
 			Size = UDim2.new(1, 0, 0, 26),
-			BackgroundColor3 = Color3.fromRGB(18, 18, 22),
+			BackgroundColor3 = Color3.fromRGB(28, 29, 33),
 		}, scroll)
 		newInstance("UICorner", { CornerRadius = UDim.new(0, 8) }, holder)
-		newInstance("UIStroke", { Color = Color3.fromRGB(0, 110, 120), Thickness = 1 }, holder)
+		newInstance("UIStroke", { Color = Color3.fromRGB(44, 46, 52), Thickness = 1 }, holder)
 		newInstance("ImageLabel", {
 			Size = UDim2.fromOffset(13, 13),
 			Position = UDim2.new(0, 8, 0.5, 0),
@@ -428,7 +749,7 @@ local function decorate(win, rw, gui)
 			TextSize = 11,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextColor3 = Color3.new(1, 1, 1),
-			Font = Enum.Font.GothamMedium,
+			Font = Enum.Font.BuilderSansMedium,
 		}, holder)
 
 		local count = 0
@@ -451,33 +772,6 @@ local function decorate(win, rw, gui)
 		end))
 	end
 
-	-- Config pill (ZyronX): one click saves the single shared config.
-	if top then
-		local pill = newInstance("TextButton", {
-			Name = "ConfigPill",
-			Size = UDim2.fromOffset(62, 18),
-			Position = UDim2.new(1, -64, 0.5, 0),
-			AnchorPoint = Vector2.new(1, 0.5),
-			BackgroundColor3 = Color3.fromRGB(20, 20, 24),
-			AutoButtonColor = false,
-			Text = "Config",
-			TextSize = 10,
-			Font = Enum.Font.GothamBold,
-			TextColor3 = Color3.new(1, 1, 1),
-		}, top)
-		newInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, pill)
-		newInstance("UIStroke", { Color = SETTINGS.Purple, Thickness = 1 }, pill)
-		newInstance("Frame", {
-			Size = UDim2.fromOffset(5, 5),
-			Position = UDim2.new(1, -9, 0.5, 0),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			BackgroundColor3 = SETTINGS.Purple,
-		}, pill)
-		table.insert(win.Connections, pill.Activated:Connect(function()
-			local ok = win.Save("Khang")
-			win.Notify({ Title = "Config", Content = ok and "Saved." or "Save failed." })
-		end))
-	end
 end
 
 
@@ -488,13 +782,13 @@ local function buildInfoTab(win, rw, gui)
 	local function section(name)
 		local h = info:AddSection(name)
 		styleHeader(h.TITLE_LABEL)
-		h.TITLE_LABEL.Text = string.upper(name)
+		h.TITLE_LABEL.Text = name
 	end
 
 	section("Profile")
 	info:AddParagraph(
 		lp.DisplayName .. " (@" .. lp.Name .. ")",
-		"ID " .. tostring(lp.UserId) .. "   •   " .. tostring(lp.AccountAge) .. " days old"
+		"ID " .. tostring(lp.UserId) .. "  /  " .. tostring(lp.AccountAge) .. " days old"
 	)
 
 	section("Server Live")
@@ -514,7 +808,7 @@ local function buildInfoTab(win, rw, gui)
 			end)
 			pcall(function()
 				live.DESCRIPTION_LABEL.Text = string.format(
-					"FPS %d   •   Ping %d ms   •   Players %d/%d",
+					"FPS %d  /  Ping %d ms  /  Players %d/%d",
 					fps,
 					ping,
 					#Players:GetPlayers(),
@@ -525,7 +819,7 @@ local function buildInfoTab(win, rw, gui)
 	end)
 
 	section("Credits")
-	info:AddParagraph("Khang Hub", "Hub by Khang.\nUI: redzlib by tlredz, look inspired by Fluent and ZyronX UI Library (Hypol-X).")
+	info:AddParagraph("Khang Hub", "Hub by Khang.\nUI: redzlib by tlredz.")
 end
 
 -- ───────────────────────── window ─────────────────────────
@@ -589,16 +883,7 @@ function UI.CreateWindow(cfg)
 				lib:SetTheme(win.Theme.Name)
 			end)
 		end
-		for _, h in ipairs(headers) do
-			pcall(function()
-				h.label.TextColor3 = color
-			end)
-		end
 		local window = currentWindow()
-		local stroke = window and window:FindFirstChildOfClass("UIStroke")
-		if stroke then
-			stroke.Color = color
-		end
 	end
 	function custom.SetTransparency(alpha)
 		if win.Theme then
@@ -663,7 +948,7 @@ function UI.CreateWindow(cfg)
 				Size = UDim2.fromScale(1, 1),
 			}, window)
 			local corner = window:FindFirstChildOfClass("UICorner")
-			newInstance("UICorner", { CornerRadius = corner and corner.CornerRadius or UDim.new(0, 14) }, image)
+			newInstance("UICorner", { CornerRadius = corner and corner.CornerRadius or UDim.new(0, 8) }, image)
 		end
 		image.Image = "rbxassetid://" .. digits
 		image.ImageTransparency = 1 - math.clamp((tonumber(opacity) or 30) / 100, 0, 1)
@@ -685,10 +970,10 @@ function UI.CreateWindow(cfg)
 		for _, h in ipairs(headers) do
 			local text = h.english
 			if vi and type(dict) == "table" then
-				text = dict[h.english] or dict[string.upper(h.english)] or h.english
+				text = dict[h.english] or dict[h.english] or h.english
 			end
 			pcall(function()
-				h.label.Text = string.upper(text)
+				h.label.Text = text
 			end)
 		end
 	end
@@ -696,7 +981,7 @@ function UI.CreateWindow(cfg)
 	local function addHeader(obj, english)
 		table.insert(headers, { label = obj.TITLE_LABEL, english = english })
 		styleHeader(obj.TITLE_LABEL)
-		obj.TITLE_LABEL.Text = string.upper(english)
+		obj.TITLE_LABEL.Text = english
 		if win.Language == "Tiếng Việt" then
 			applyLanguage()
 		end
@@ -1008,7 +1293,7 @@ function UI.CreateWindow(cfg)
 			place(tab, h, idx * SETTINGS.GROUP_STEP)
 			styleHeader(h.TITLE_LABEL)
 			h.TITLE_LABEL.TextColor3 = Color3.fromRGB(220, 220, 228)
-			h.TITLE_LABEL.Text = string.upper(subName)
+			h.TITLE_LABEL.Text = subName
 		end
 
 		group.AddSection = function(_, scfg)
@@ -4159,7 +4444,7 @@ return UI
 							local magnitude, radius
 
 							if v27 == nil then
-								local flag5 = v25.DisplayName:find("Boss") ~= nil
+								local flag5 = v25.DisplayName:find("Boss") ~= nil and not getgenv().KhangFarmBoss
 								tbl16.Bosses[arg] = flag5
 								if flag5 then
 									return nil
@@ -7584,8 +7869,11 @@ return UI
 											break
 										end
 										n3 += 1
-										pcall(v23.FireServer, v23, 0.5, n3 % 3 + 1)
-										pcall(v24.FireServer, v24, arg2)
+										local sent = getgenv().KhangHit and getgenv().KhangHit(arg2)
+										if not sent then
+											pcall(v23.FireServer, v23, 0.5, n3 % 3 + 1)
+											pcall(v24.FireServer, v24, arg2)
+										end
 										task.wait(0.15)
 										continue
 									end
@@ -17482,6 +17770,14 @@ return UI
 							tbl.MasteryFinish = masteryFinish
 
 							local function fn118(arg2, arg3, noGiverLogged, arg4, arg5)
+-- grace period: the quest data can read empty for a moment; do not leave the mobs for it (take-quest versus fight flip-flop)
+local seen = getgenv().__KhQuestSeen
+local questKey = tostring(noGiverLogged) .. "#" .. tostring(arg4)
+if noGiverLogged and arg2 and arg2.InternalQuestName == noGiverLogged and arg2.Info and v[noGiverLogged] and v[noGiverLogged][arg4] and arg2.Info.Name == v[noGiverLogged][arg4].Name then
+	getgenv().__KhQuestSeen = { key = questKey, time = os.clock() }
+elseif noGiverLogged and not arg2 and seen and seen.key == questKey and os.clock() - seen.time < 4 then
+	return false
+end
 								if noGiverLogged then
 									local v28, v29, v30, v31, v32, flag8, v33, v34, v35, str4, v36, position, v37, v38, v39, v40, str5, StartQuest, v41, v42, v43, str6, v44, str7, v45, v46, v47, n3, v48, v49, str8, v50, v51, v52, str9, v53, str10
 
@@ -32061,6 +32357,20 @@ tbl14.weapon = tbl13.Pick(ui.Section, "Farm Weapon", "Vũ Khí Farm", "FarmWeapo
 str = arg
 fn11()
 end)
+khangHub.Add(ui.Section, "Toggle", {
+	Name = "Farm Bosses",
+	Vietnamese = "Farm Cả Boss",
+	Desc = "Also take boss quests and attack bosses (they can kill you)",
+	Flag = "KhangFarmBoss",
+	Default = false,
+	Callback = function(on)
+		getgenv().KhangFarmBoss = on
+		tbl8.QuestMode = on and "Triple" or "Single"
+		if tbl16 and tbl16.Bosses then
+			table.clear(tbl16.Bosses)
+		end
+	end,
+})
 
 					v7 = tbl13.Toggle(ui.Section, "Auto Farm", "Tự Động Farm", "AutoFarmLevel", function(arg)
 						flag = arg
@@ -51718,6 +52028,18 @@ do
 			end
 		end,
 	})
+	khangHub.Add(section, "Toggle", {
+		Name = "3D Rendering Off",
+		Vietnamese = "Tắt Render 3D",
+		Desc = "For AFK on very weak PCs: the screen goes blank, the script keeps running",
+		Flag = "KhangNo3D",
+		Default = false,
+		Callback = function(on)
+			pcall(function()
+				game:GetService("RunService"):Set3dRenderingEnabled(not on)
+			end)
+		end,
+	})
 	khangHub.Add(section, "Slider", {
 		Name = "FPS Cap",
 		Vietnamese = "Giới Hạn FPS",
@@ -51820,7 +52142,7 @@ do
 end
 
 do
-	-- Kaitun, written in the style of the realkid config (getgenv().Configs), or getgenv().KhangKaitun.
+	-- Kaitun, written in the style of the config (getgenv().Configs), or getgenv().KhangKaitun.
 	-- It only switches on engine features that exist; anything else in the table is reported and ignored.
 	-- The engine's own stack orders the autos; this keeps them on, and puts fruit pick-up before leveling.
 	local K = getgenv().Configs or getgenv().KhangKaitun
@@ -52000,7 +52322,7 @@ do
 	if custom and window then
 		local section = v11:AddTab({ Name = "Settings" }):AddSection({ Name = "Custom UI", Desc = "Colors, background, size", Icon = "settings" })
 		local PRESETS = {
-			Cyan = { 0, 255, 255 },
+			Teal = { 62, 170, 176 },
 			Blue = { 60, 130, 255 },
 			Purple = { 150, 110, 255 },
 			Pink = { 255, 100, 190 },
@@ -52009,7 +52331,7 @@ do
 			Red = { 255, 80, 80 },
 			White = { 235, 235, 240 },
 		}
-		local rgb = { 0, 255, 255 }
+		local rgb = { 62, 170, 176 }
 		local size = { window.Size.X.Offset > 0 and window.Size.X.Offset or 550, window.Size.Y.Offset > 0 and window.Size.Y.Offset or 380 }
 		local bg = { id = "", opacity = 30 }
 
@@ -52025,8 +52347,8 @@ do
 			Vietnamese = "Màu Nhấn Có Sẵn",
 			Desc = "Sets the three sliders below",
 			Flag = "KhangAccent",
-			Options = { "Cyan", "Blue", "Purple", "Pink", "Green", "Orange", "Red", "White" },
-			Default = "Cyan",
+			Options = { "Teal", "Blue", "Purple", "Pink", "Green", "Orange", "Red", "White" },
+			Default = "Teal",
 			Callback = function(name)
 				local preset = PRESETS[name]
 				if preset then
@@ -52059,7 +52381,7 @@ do
 		slider("UI Scale (%)", "Tỉ Lệ Giao Diện (%)", "KhangScale", 50, 150, 100, function(value)
 			custom.SetScale(value / 100)
 		end)
-		slider("Corner Radius", "Bo Góc", "KhangCorner", 0, 24, 14, function(value)
+		slider("Corner Radius", "Bo Góc", "KhangCorner", 0, 24, 8, function(value)
 			custom.SetCorner(value)
 		end)
 		khangHub.Add(section, "TextBox", {
@@ -52079,7 +52401,7 @@ do
 			custom.SetBackground(bg.id, bg.opacity)
 		end)
 		khangHub.Button(section, "Reset Custom UI", "Đặt Lại Giao Diện", "Back to the default look", function()
-			local defaults = { KhangAccent = "Cyan", KhangAccentR = 0, KhangAccentG = 255, KhangAccentB = 255, KhangTransparency = 0, KhangWidth = size[1], KhangHeight = size[2], KhangScale = 100, KhangCorner = 14, KhangBgId = "", KhangBgOpacity = 30 }
+			local defaults = { KhangAccent = "Teal", KhangAccentR = 62, KhangAccentG = 170, KhangAccentB = 176, KhangTransparency = 0, KhangWidth = size[1], KhangHeight = size[2], KhangScale = 100, KhangCorner = 8, KhangBgId = "", KhangBgOpacity = 30 }
 			for flag, value in pairs(defaults) do
 				local c = control(flag)
 				if c then
@@ -52088,6 +52410,100 @@ do
 			end
 		end)
 	end
+end
+
+do
+	-- Quick Setup: one dropdown + Apply sets a group of features at once. Only the listed features are touched.
+	local section = v11:AddTab({ Name = "Settings" }):AddSection({ Name = "Utility", Desc = "AFK, rejoin, screen", Icon = "settings" })
+	local function setFlag(name, value)
+		local control = v11.Flags[name]
+		if control and control.Value ~= value then
+			pcall(control.Set, value)
+		end
+	end
+	local function setAuto(name, value)
+		for _, entry in ipairs(khangHub.Stack.Entries) do
+			local control = entry.Row and entry.Row.Control
+			if entry.Options and entry.Options.Name == name and control then
+				if control.Value ~= value then
+					pcall(control.Set, value)
+				end
+				return
+			end
+		end
+	end
+	local PRESETS = {
+		["Level farm"] = function()
+			setFlag("KhangFarmBoss", false)
+			setFlag("AutoFindFruit", false)
+			local mode = v11.Flags.FarmMode
+			if mode then
+				pcall(mode.Set, "Level")
+			end
+			setFlag("AutoFarmLevel", true)
+			setFlag("ZFStatKaitun", true)
+			setAuto("Auto Castle Raid", false)
+			setAuto("Auto Factory", false)
+		end,
+		["Level + events"] = function()
+			setFlag("KhangFarmBoss", false)
+			local mode = v11.Flags.FarmMode
+			if mode then
+				pcall(mode.Set, "Level")
+			end
+			setFlag("AutoFarmLevel", true)
+			setFlag("ZFStatKaitun", true)
+			setAuto("Auto Castle Raid", true)
+			setAuto("Auto Factory", true)
+		end,
+		["Fruit hunter"] = function()
+			setFlag("AutoFarmLevel", false)
+			local pick = v11.Flags.FruitPick
+			if pick and type(pick.Values) == "table" then
+				local all = {}
+				for _, name in ipairs(pick.Values) do
+					if name ~= "None" then
+						all[name] = true
+					end
+				end
+				if next(all) then
+					pcall(pick.Set, all)
+				end
+			end
+			setFlag("AutoStoreFruit", true)
+			setFlag("AutoFindFruit", true)
+		end,
+		["Very weak PC"] = function()
+			setFlag("KhangLowGfx", true)
+			setFlag("KhangNoFx", true)
+			setFlag("KhangGray", true)
+			local cap = v11.Flags.KhangFpsCap
+			if cap then
+				pcall(cap.Set, 15)
+			end
+			setFlag("KhangNo3D", true)
+		end,
+	}
+	local names = { "Level farm", "Level + events", "Fruit hunter", "Very weak PC" }
+	local chosen = names[1]
+	khangHub.Add(section, "Dropdown", {
+		Name = "Quick Setup",
+		Vietnamese = "Cài Đặt Nhanh",
+		Desc = "Pick a group of features, then press Apply",
+		Flag = "KhangPreset",
+		Options = names,
+		Default = names[1],
+		Callback = function(value)
+			chosen = value
+		end,
+	})
+	khangHub.Button(section, "Apply Quick Setup", "Áp Dụng Cài Đặt Nhanh", nil, function()
+		local apply = PRESETS[chosen]
+		if apply then
+			pcall(apply)
+			khangHub.Notify("Quick Setup", chosen)
+		end
+	end)
 end
 
 			do
