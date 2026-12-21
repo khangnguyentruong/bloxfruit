@@ -1,4 +1,4 @@
--- Attack format taken from the RealKid hub you sent: RegisterAttack, then RegisterHit with the nearby mobs' parts and a token,
+-- Attack format taken from the khang hub you sent: RegisterAttack, then RegisterHit with the nearby mobs' parts and a token,
 -- plus the remote that carries an "Id". Only mobs with the same name as the target are included, bosses never.
 -- If 12 hits do no damage it switches itself off and the old format is used (or set getgenv().KhangNewHit = false).
 do
@@ -52379,7 +52379,7 @@ do
 end
 
 do
-	-- Kaitun, written in the style of the realkid config (getgenv().Configs), or getgenv().KhangKaitun.
+	-- Kaitun, written in the style of the khang config (getgenv().Configs), or getgenv().KhangKaitun.
 	-- It only switches on engine features that exist; anything else in the table is reported and ignored.
 	-- The engine's own stack orders the autos; this keeps them on, and puts fruit pick-up before leveling.
 	local K = getgenv().Configs or getgenv().KhangKaitun
