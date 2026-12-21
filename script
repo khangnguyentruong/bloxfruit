@@ -1,6 +1,4 @@
--- Attack format taken from the khang hub you sent: RegisterAttack, then RegisterHit with the nearby mobs' parts and a token,
--- plus the remote that carries an "Id". Only mobs with the same name as the target are included, bosses never.
--- If 12 hits do no damage it switches itself off and the old format is used (or set getgenv().KhangNewHit = false).
+
 do
 	local RS = game:GetService("ReplicatedStorage")
 	local lp = game:GetService("Players").LocalPlayer
@@ -132,6 +130,200 @@ do
 	end
 end
 
+-- Potato mode: runs first, before the hub builds its UI. Generic Roblox techniques (not from the scripts you sent).
+-- Set getgenv().KhangPotato = false before loading to skip it. Lowering quality cannot be undone without rejoining.
+do
+	local perf = { done = false, fx = false }
+	getgenv().KhangPerf = perf
+	local function disableEffect(item)
+		if item:IsA("ParticleEmitter") or item:IsA("Trail") or item:IsA("Beam") or item:IsA("Fire") or item:IsA("Smoke") or item:IsA("Sparkles") then
+			item.Enabled = false
+		end
+	end
+	function perf.Low()
+		if perf.done then
+			return
+		end
+		perf.done = true
+		pcall(function()
+			settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+		end)
+		pcall(function()
+			local Lighting = game:GetService("Lighting")
+			Lighting.GlobalShadows = false
+			Lighting.FogEnd = 9e9
+			for _, effect in ipairs(Lighting:GetChildren()) do
+				if effect:IsA("PostEffect") or effect:IsA("Clouds") then
+					effect.Enabled = false
+				elseif effect:IsA("Atmosphere") then
+					effect.Density = 0
+					effect.Haze = 0
+				end
+			end
+		end)
+		pcall(function()
+			local terrain = workspace.Terrain
+			terrain.WaterWaveSize = 0
+			terrain.WaterWaveSpeed = 0
+			terrain.WaterReflectance = 0
+			terrain.WaterTransparency = 0
+			if sethiddenproperty then
+				sethiddenproperty(terrain, "Decoration", false)
+			end
+		end)
+		task.spawn(function()
+			local count = 0
+			for _, item in ipairs(workspace:GetDescendants()) do
+				if item:IsA("BasePart") and item ~= workspace.Terrain then
+					pcall(function()
+						item.Material = Enum.Material.SmoothPlastic
+						item.Reflectance = 0
+						item.CastShadow = false
+					end)
+				end
+				count = count + 1
+				if count % 400 == 0 then
+					task.wait()
+				end
+			end
+		end)
+	end
+	function perf.Fx()
+		if perf.fx then
+			return
+		end
+		perf.fx = true
+		task.spawn(function()
+			local count = 0
+			for _, item in ipairs(workspace:GetDescendants()) do
+				pcall(disableEffect, item)
+				count = count + 1
+				if count % 400 == 0 then
+					task.wait()
+				end
+			end
+		end)
+		perf.Conn = workspace.DescendantAdded:Connect(function(item)
+			pcall(disableEffect, item)
+		end)
+	end
+	local GRAY = Color3.fromRGB(140, 140, 140)
+	local DARK = Color3.fromRGB(100, 100, 100)
+	-- characters, humanoid models and enemy/npc folders are left alone, as in the file you sent
+	local function protected(item)
+		local Players = game:GetService("Players")
+		local node = item
+		while node and node ~= workspace do
+			if node:IsA("Model") and (Players:GetPlayerFromCharacter(node) or node:FindFirstChildOfClass("Humanoid")) then
+				return true
+			end
+			local name = string.lower(node.Name)
+			if name == "enemies" or name == "enemy" or name == "npcs" or name == "npc" or name == "mobs" then
+				return true
+			end
+			node = node.Parent
+		end
+		return false
+	end
+	local function grayOne(item)
+		if item:IsA("BasePart") then
+			if item ~= workspace.Terrain and not protected(item) then
+				pcall(function()
+					item.Material = Enum.Material.Plastic
+					item.Color = GRAY
+					item.Reflectance = 0
+					item.CastShadow = false
+					if item:IsA("MeshPart") then
+						item.TextureID = ""
+					end
+				end)
+			end
+		elseif item:IsA("Decal") or item:IsA("Texture") then
+			if not protected(item) then
+				pcall(function()
+					item.Transparency = 1
+				end)
+			end
+		elseif item:IsA("SurfaceAppearance") then
+			if not protected(item) then
+				pcall(function()
+					item.ColorMap = ""
+					item.NormalMap = ""
+					item.RoughnessMap = ""
+					item.MetalnessMap = ""
+				end)
+			end
+		elseif item:IsA("PointLight") or item:IsA("SpotLight") or item:IsA("SurfaceLight") then
+			pcall(function()
+				item.Enabled = false
+			end)
+		end
+	end
+	function perf.Gray()
+		if perf.gray then
+			return
+		end
+		perf.gray = true
+		pcall(function()
+			local Lighting = game:GetService("Lighting")
+			Lighting.Ambient = DARK
+			Lighting.OutdoorAmbient = DARK
+			Lighting.Brightness = 2
+			Lighting.EnvironmentDiffuseScale = 0
+			Lighting.EnvironmentSpecularScale = 0
+			Lighting.ExposureCompensation = 0
+			Lighting.GlobalShadows = false
+			Lighting.FogEnd = 100000
+			Lighting.FogStart = 100000
+			Lighting.ClockTime = 12
+			Lighting.ShadowSoftness = 0
+			Lighting.Outlines = false
+		end)
+		pcall(function()
+			workspace.CurrentCamera.ClearColor = DARK
+		end)
+		pcall(function()
+			local terrain = workspace.Terrain
+			terrain.WaterWaveSize = 0
+			terrain.WaterWaveSpeed = 0
+			terrain.WaterReflectance = 0
+			terrain.WaterTransparency = 1
+			if sethiddenproperty then
+				sethiddenproperty(terrain, "Decoration", false)
+			end
+		end)
+		task.spawn(function()
+			local count = 0
+			for _, item in ipairs(workspace:GetDescendants()) do
+				grayOne(item)
+				count = count + 1
+				if count % 300 == 0 then
+					task.wait()
+				end
+			end
+		end)
+		perf.GrayConn = workspace.DescendantAdded:Connect(function(item)
+			grayOne(item)
+		end)
+	end
+	function perf.Stop()
+		if perf.Conn then
+			perf.Conn:Disconnect()
+			perf.Conn = nil
+		end
+		if perf.GrayConn then
+			perf.GrayConn:Disconnect()
+			perf.GrayConn = nil
+		end
+	end
+	if getgenv().KhangPotato ~= false then
+		pcall(perf.Low)
+		pcall(perf.Fx)
+		if setfpscap then
+			pcall(setfpscap, 30)
+		end
+	end
+end
 
 if (function()
 	if typeof(game) == "Instance" then
@@ -215,1032 +407,92 @@ end)() then
 
 					local v16
 
-					-- UI: KhangUI adapter (source: khang_ui.lua)
+					-- UI: redzlib adapter (source: khang_ui.lua)
 					v16 = (function()
 -- khang_ui.lua
--- Adapter between the hub and KhangUI (embedded below, from the KhangUI.lua you sent).
--- The window, tabs, pages, sections and controls are KhangUI's; this file only maps the hub's calls onto them.
-
-local KhangUI = (function()
--- KhangUI 0.1
--- Window > Tab > Page > Section > controls. Style = "Dea" or "Zyron".
-
-local Players = game:GetService("Players")
-local UIS = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
-local HttpService = game:GetService("HttpService")
-local CoreGui = game:GetService("CoreGui")
-
-local KhangUI = {Flags = {}, Options = {}, Connections = {}, Version = "0.1"}
-KhangUI.__index = KhangUI
-
-local Window, Tab, Page, Section = {}, {}, {}, {}
-Window.__index, Tab.__index, Page.__index, Section.__index = Window, Tab, Page, Section
-
-local Theme = {
-	Bg = Color3.fromRGB(14, 14, 16),
-	Panel = Color3.fromRGB(20, 20, 23),
-	Raised = Color3.fromRGB(30, 31, 35),
-	Line = Color3.fromRGB(44, 46, 52),
-	Text = Color3.fromRGB(225, 226, 230),
-	Muted = Color3.fromRGB(140, 144, 152),
-	Accent = Color3.fromRGB(62, 170, 176),
-	Purple = Color3.fromRGB(62, 170, 176),
-	PurpleDark = Color3.fromRGB(28, 29, 33),
-	Vip = Color3.fromRGB(245, 185, 66),
-	Red = Color3.fromRGB(255, 93, 108),
-	Font = Enum.Font.BuilderSansMedium,
-	FontBold = Enum.Font.BuilderSansBold,
-}
-KhangUI.Theme = Theme
-
-local CONFIG_DIR = "KhangHub/configs"
-
--- helpers ---------------------------------------------------------------
-
-local function create(class, props, children)
-	local inst = Instance.new(class)
-	local parent
-	for k, v in pairs(props or {}) do
-		if k == "Parent" then parent = v else inst[k] = v end
-	end
-	for _, c in ipairs(children or {}) do c.Parent = inst end
-	inst.Parent = parent
-	return inst
-end
-
-local function corner(r) return create("UICorner", {CornerRadius = UDim.new(0, r)}) end
-
-local function stroke(color, thickness)
-	return create("UIStroke", {
-		Color = color or Theme.Line,
-		Thickness = thickness or 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-	})
-end
-
-local function pad(l, t, r, b)
-	t = t or l
-	r = r or l
-	b = b or t
-	return create("UIPadding", {
-		PaddingLeft = UDim.new(0, l), PaddingTop = UDim.new(0, t),
-		PaddingRight = UDim.new(0, r), PaddingBottom = UDim.new(0, b),
-	})
-end
-
-local function list(gap, dir)
-	return create("UIListLayout", {
-		Padding = UDim.new(0, gap or 0),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		FillDirection = dir or Enum.FillDirection.Vertical,
-	})
-end
-
-local function text(props, children)
-	if props.BackgroundTransparency == nil then props.BackgroundTransparency = 1 end
-	props.Font = props.Font or Theme.Font
-	props.TextSize = props.TextSize or 13
-	props.TextColor3 = props.TextColor3 or Theme.Text
-	props.TextXAlignment = props.TextXAlignment or Enum.TextXAlignment.Left
-	return create("TextLabel", props, children)
-end
-
-local function tween(inst, props, t)
-	TweenService:Create(inst, TweenInfo.new(t or 0.15, Enum.EasingStyle.Quad), props):Play()
-end
-
-local function fire(cb, ...)
-	if not cb then return end
-	local args = table.pack(...)
-	task.spawn(function()
-		local ok, err = pcall(cb, table.unpack(args, 1, args.n))
-		if not ok then warn("[KhangUI] callback error: " .. tostring(err)) end
-	end)
-end
-
-local function isPress(i)
-	return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch
-end
-
-local function isMove(i)
-	return i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch
-end
-
-local function toHex(c)
-	return string.format("#%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
-end
-
-local function fromHex(s)
-	s = (tostring(s):gsub("#", ""))
-	if #s ~= 6 then return nil end
-	local n = tonumber(s, 16)
-	if not n then return nil end
-	return Color3.fromRGB(bit32.rshift(n, 16), bit32.band(bit32.rshift(n, 8), 255), bit32.band(n, 255))
-end
-
-local function firstChar(s)
-	local ok, ch = pcall(function() return utf8.char(utf8.codepoint(s, 1)) end)
-	return ok and ch or "?"
-end
-
-function KhangUI:Connect(signal, fn)
-	local c = signal:Connect(fn)
-	table.insert(self.Connections, c)
-	return c
-end
-
-function KhangUI:Register(flag, api)
-	if not flag then return end
-	self.Options[flag] = api
-	self.Flags[flag] = api.Value
-end
-
-local function dragArea(lib, frame, onMove)
-	local active = false
-	frame.InputBegan:Connect(function(i)
-		if isPress(i) then
-			active = true
-			onMove(i.Position)
-		end
-	end)
-	lib:Connect(UIS.InputChanged, function(i)
-		if active and isMove(i) then onMove(i.Position) end
-	end)
-	lib:Connect(UIS.InputEnded, function(i)
-		if isPress(i) then active = false end
-	end)
-end
-
--- notifications ---------------------------------------------------------
-
-function KhangUI:Notify(msg, duration)
-	if not self.NotifyHolder then return end
-	local card = create("Frame", {
-		Size = UDim2.fromOffset(260, 0), AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = Theme.Raised, BorderSizePixel = 0, Parent = self.NotifyHolder,
-	}, {
-		corner(8), stroke(Theme.Accent), pad(12, 10),
-		text({Text = tostring(msg), TextWrapped = true, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y}),
-	})
-	task.delay(duration or 2.5, function()
-		if card.Parent then card:Destroy() end
-	end)
-end
-
-function KhangUI:Unload()
-	for _, c in ipairs(self.Connections) do c:Disconnect() end
-	self.Connections = {}
-	if self.Gui then self.Gui:Destroy() end
-	self.Gui, self.NotifyHolder = nil, nil
-	self.Flags, self.Options = {}, {}
-end
-
--- config files (needs executor file functions) ---------------------------
-
-function KhangUI:CanSave()
-	return writefile and readfile and isfile and isfolder and makefolder and listfiles and delfile and true or false
-end
-
-local function safeName(n)
-	return (tostring(n):gsub("[^%w_%-]", "_"))
-end
-
-function KhangUI:ListConfigs()
-	local out = {}
-	if not self:CanSave() or not isfolder(CONFIG_DIR) then return out end
-	for _, path in ipairs(listfiles(CONFIG_DIR)) do
-		local name = path:match("([^/\\]+)%.json$")
-		if name then table.insert(out, name) end
-	end
-	table.sort(out)
-	return out
-end
-
-function KhangUI:SaveConfig(name)
-	if not self:CanSave() then return false, "no file functions" end
-	name = safeName(name)
-	if name == "" then return false, "empty name" end
-	if not isfolder("KhangHub") then makefolder("KhangHub") end
-	if not isfolder(CONFIG_DIR) then makefolder(CONFIG_DIR) end
-	local data = {}
-	for flag, opt in pairs(self.Options) do
-		if opt.Get then data[flag] = opt:Get() end
-	end
-	writefile(CONFIG_DIR .. "/" .. name .. ".json", HttpService:JSONEncode(data))
-	return true
-end
-
-function KhangUI:LoadConfig(name)
-	if not self:CanSave() then return false, "no file functions" end
-	local path = CONFIG_DIR .. "/" .. safeName(name) .. ".json"
-	if not isfile(path) then return false, "not found" end
-	local ok, data = pcall(function() return HttpService:JSONDecode(readfile(path)) end)
-	if not ok or type(data) ~= "table" then return false, "bad file" end
-	for flag, value in pairs(data) do
-		local opt = self.Options[flag]
-		if opt and opt.Set then opt:Set(value) end
-	end
-	return true
-end
-
-function KhangUI:DeleteConfig(name)
-	if not self:CanSave() then return false, "no file functions" end
-	local path = CONFIG_DIR .. "/" .. safeName(name) .. ".json"
-	if not isfile(path) then return false, "not found" end
-	delfile(path)
-	return true
-end
-
--- window ----------------------------------------------------------------
-
-function KhangUI:CreateWindow(o)
-	o = o or {}
-	local lib = self
-	local win = setmetatable({
-		Library = lib,
-		Style = (o.Style == "Zyron") and "Zyron" or "Dea",
-		Tabs = {},
-		Order = 0,
-		ToggleKey = o.ToggleKey or Enum.KeyCode.RightShift,
-	}, Window)
-
-	local gui = create("ScreenGui", {
-		Name = "KhangUI", ResetOnSpawn = false, IgnoreGuiInset = true,
-		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 100,
-	})
-	local ok = pcall(function() gui.Parent = (gethui and gethui()) or CoreGui end)
-	if not ok or not gui.Parent then
-		gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-	end
-	lib.Gui = gui
-	win.Gui = gui
-
-	lib.NotifyHolder = create("Frame", {
-		AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -16),
-		Size = UDim2.fromOffset(260, 400), BackgroundTransparency = 1, Parent = gui,
-	}, {
-		create("UIListLayout", {
-			Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder,
-			VerticalAlignment = Enum.VerticalAlignment.Bottom,
-		}),
-	})
-
-	local W, H = 880, 540
-	local main = create("Frame", {
-		Name = "Main", Size = UDim2.fromOffset(W, H), Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2),
-		BackgroundColor3 = Theme.Bg, BorderSizePixel = 0, ClipsDescendants = true, Parent = gui,
-	}, {corner(14), stroke()})
-	win.Main = main
-
-	local top = create("Frame", {
-		Size = UDim2.new(1, 0, 0, 52), BackgroundColor3 = Theme.Panel, BorderSizePixel = 0, Active = true, Parent = main,
-	})
-	create("Frame", {Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, -1), BackgroundColor3 = Theme.Line, BorderSizePixel = 0, Parent = top})
-
-	create("Frame", {
-		Size = UDim2.fromOffset(30, 30), Position = UDim2.fromOffset(14, 11),
-		BackgroundColor3 = Theme.Purple, BorderSizePixel = 0, Parent = top,
-	}, {
-		corner(9),
-		text({Text = firstChar(o.Title or "K"), Font = Theme.FontBold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1)}),
-	})
-	text({Text = o.Title or "Khang Hub", Font = Theme.FontBold, TextSize = 15, Position = UDim2.fromOffset(54, 8), Size = UDim2.fromOffset(200, 20), Parent = top})
-	text({Text = o.Subtitle or "", TextSize = 11, TextColor3 = Theme.Muted, Position = UDim2.fromOffset(54, 27), Size = UDim2.fromOffset(200, 16), Parent = top})
-
-	local search = create("TextBox", {
-		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -92, 0.5, 0), Size = UDim2.fromOffset(210, 30),
-		BackgroundColor3 = Theme.Raised, BorderSizePixel = 0, ClearTextOnFocus = false,
-		Font = Theme.Font, TextSize = 13, TextColor3 = Theme.Text, PlaceholderText = o.SearchText or "Search…",
-		PlaceholderColor3 = Theme.Muted, Text = "", TextXAlignment = Enum.TextXAlignment.Left, Parent = top,
-	}, {corner(8), stroke(), pad(10, 0)})
-
-	local function topButton(symbol, offset)
-		return create("TextButton", {
-			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, offset, 0.5, 0), Size = UDim2.fromOffset(30, 30),
-			BackgroundTransparency = 1, Text = symbol, Font = Theme.FontBold, TextSize = 14, TextColor3 = Theme.Muted,
-			AutoButtonColor = false, Parent = top,
-		}, {corner(8)})
-	end
-	local closeBtn = topButton("X", -10)
-	local minBtn = topButton("-", -44)
-
-	local body = create("Frame", {
-		Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52), BackgroundTransparency = 1, Parent = main,
-	})
-	win.Body = body
-
-	local side = create("ScrollingFrame", {
-		Size = UDim2.new(0, 190, 1, 0), BackgroundColor3 = Theme.Panel, BorderSizePixel = 0,
-		ScrollBarThickness = 0, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), Parent = body,
-	}, {pad(10, 4, 10, 10), list(2)})
-	create("Frame", {Size = UDim2.new(0, 1, 1, 0), Position = UDim2.new(0, 190, 0, 0), BackgroundColor3 = Theme.Line, BorderSizePixel = 0, Parent = body})
-	win.Sidebar = side
-
-	if o.Version then
-		text({Text = o.Version, TextSize = 11, TextColor3 = Theme.Muted, Position = UDim2.new(0, 16, 1, -24), Size = UDim2.fromOffset(100, 16), Parent = body, ZIndex = 2})
-	end
-
-	win.Content = create("Frame", {
-		Position = UDim2.fromOffset(191, 0), Size = UDim2.new(1, -191, 1, 0), BackgroundTransparency = 1, Parent = body,
-	})
-
-	-- drag by the top bar
-	local dragging, dragStart, startPos = false, nil, nil
-	top.InputBegan:Connect(function(i)
-		if isPress(i) then
-			dragging, dragStart, startPos = true, i.Position, main.Position
-		end
-	end)
-	lib:Connect(UIS.InputChanged, function(i)
-		if dragging and isMove(i) then
-			local d = i.Position - dragStart
-			main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-		end
-	end)
-	lib:Connect(UIS.InputEnded, function(i)
-		if isPress(i) then dragging = false end
-	end)
-
-	local minimized = false
-	minBtn.MouseButton1Click:Connect(function()
-		minimized = not minimized
-		body.Visible = not minimized
-		tween(main, {Size = minimized and UDim2.fromOffset(W, 52) or UDim2.fromOffset(W, H)}, 0.18)
-	end)
-	closeBtn.MouseButton1Click:Connect(function() main.Visible = false end)
-
-	lib:Connect(UIS.InputBegan, function(i, processed)
-		if not processed and i.KeyCode == win.ToggleKey then main.Visible = not main.Visible end
-	end)
-
-	search:GetPropertyChangedSignal("Text"):Connect(function()
-		local q = search.Text:lower()
-		for _, tab in ipairs(win.Tabs) do
-			for _, page in ipairs(tab.Pages) do
-				for _, el in ipairs(page.Elements) do
-					el.Frame.Visible = (q == "") or (el.Name:find(q, 1, true) ~= nil)
-				end
-			end
-		end
-	end)
-
-	return win
-end
-
-function Window:Toggle() self.Main.Visible = not self.Main.Visible end
-
-function Window:SetToggleKey(key) self.ToggleKey = key end
-
-function Window:SelectTab(tab)
-	for _, t in ipairs(self.Tabs) do
-		local on = (t == tab)
-		t.Content.Visible = on
-		t.Bar.Visible = on
-		t.Button.BackgroundTransparency = on and 0 or 1
-		t.Button.BackgroundColor3 = (self.Style == "Zyron") and Theme.PurpleDark or Theme.Raised
-	end
-	self.Active = tab
-end
-
-function Window:AddTab(o)
-	local win, lib = self, self.Library
-	local tab = setmetatable({Window = win, Library = lib, Name = o.Name, Pages = {}, Locked = o.Locked}, Tab)
-
-	if o.Section and o.Section ~= win.LastSection then
-		win.LastSection = o.Section
-		win.Order = win.Order + 1
-		text({
-			Text = o.Section, TextSize = 10, TextColor3 = Theme.Muted, Size = UDim2.new(1, 0, 0, 24),
-			LayoutOrder = win.Order, Parent = win.Sidebar,
-		}, {pad(6, 8, 0, 0)})
-	end
-
-	win.Order = win.Order + 1
-	local btn = create("TextButton", {
-		Size = UDim2.new(1, 0, 0, 36), BackgroundTransparency = 1, Text = "", AutoButtonColor = false,
-		LayoutOrder = win.Order, Parent = win.Sidebar,
-	}, {corner(8)})
-	tab.Button = btn
-	tab.Bar = create("Frame", {
-		Size = UDim2.fromOffset(3, 18), Position = UDim2.new(0, -8, 0.5, -9),
-		BackgroundColor3 = (win.Style == "Zyron") and Theme.Purple or Theme.Accent,
-		BorderSizePixel = 0, Visible = false, Parent = btn,
-	}, {corner(2)})
-	text({Text = o.Icon or firstChar(o.Name), TextColor3 = Theme.Muted, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromOffset(34, 36), Parent = btn})
-	text({Text = o.Name, TextColor3 = o.Locked and Theme.Vip or Theme.Text, Position = UDim2.fromOffset(34, 0), Size = UDim2.new(1, -80, 1, 0), Parent = btn})
-	if o.Locked then
-		text({
-			Text = "VIP", TextSize = 10, Font = Theme.FontBold, TextColor3 = Theme.Vip, TextXAlignment = Enum.TextXAlignment.Center,
-			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0), Size = UDim2.fromOffset(32, 18), Parent = btn,
-		}, {corner(6), stroke(Theme.Vip)})
-	end
-
-	tab.Content = create("Frame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = win.Content})
-	text({Text = o.Title or o.Name, Font = Theme.FontBold, TextSize = 20, Position = UDim2.fromOffset(20, 12), Size = UDim2.new(1, -40, 0, 26), Parent = tab.Content})
-	text({Text = o.Description or "", TextSize = 12, TextColor3 = Theme.Muted, Position = UDim2.fromOffset(20, 38), Size = UDim2.new(1, -40, 0, 16), Parent = tab.Content})
-	tab.Pills = create("Frame", {
-		Position = UDim2.fromOffset(20, 64), Size = UDim2.new(1, -40, 0, 30), BackgroundTransparency = 1, Visible = false, Parent = tab.Content,
-	}, {list(8, Enum.FillDirection.Horizontal)})
-	tab.PagesHolder = create("Frame", {
-		Position = UDim2.fromOffset(0, 66), Size = UDim2.new(1, 0, 1, -66), BackgroundTransparency = 1, Parent = tab.Content,
-	})
-
-	btn.MouseButton1Click:Connect(function()
-		if tab.Locked then
-			lib:Notify(o.LockedMessage or (o.Name .. " is locked"))
-			return
-		end
-		win:SelectTab(tab)
-	end)
-
-	table.insert(win.Tabs, tab)
-	if #win.Tabs == 1 and not o.Locked then win:SelectTab(tab) end
-	return tab
-end
-
--- tab and page ----------------------------------------------------------
-
-function Tab:Refresh()
-	local many = #self.Pages > 1
-	self.Pills.Visible = many
-	local y = many and 100 or 66
-	self.PagesHolder.Position = UDim2.fromOffset(0, y)
-	self.PagesHolder.Size = UDim2.new(1, 0, 1, -y)
-end
-
-function Tab:SelectPage(page)
-	for _, p in ipairs(self.Pages) do
-		local on = (p == page)
-		p.Frame.Visible = on
-		p.Pill.BackgroundColor3 = on and Theme.Purple or Theme.Raised
-		p.Pill.TextColor3 = on and Color3.new(1, 1, 1) or Theme.Muted
-	end
-end
-
-function Tab:AddPage(name)
-	local tab = self
-	local page = setmetatable({Tab = tab, Window = tab.Window, Library = tab.Library, Name = name or "Page", Elements = {}}, Page)
-
-	page.Frame = create("ScrollingFrame", {
-		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false,
-		ScrollBarThickness = 3, ScrollBarImageColor3 = Theme.Line,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), Parent = tab.PagesHolder,
-	}, {pad(20, 6, 20, 16)})
-	local cols = create("Frame", {
-		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = page.Frame,
-	}, {list(12, Enum.FillDirection.Horizontal)})
-	page.Columns = {}
-	for i = 1, 2 do
-		page.Columns[i] = create("Frame", {
-			Size = UDim2.new(i == 1 and 1 or 0, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = i, Visible = (i == 1), Parent = cols,
-		}, {list(12)})
-	end
-
-	page.Pill = create("TextButton", {
-		Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = Theme.Raised, BorderSizePixel = 0,
-		Text = page.Name, Font = Theme.Font, TextSize = 13, TextColor3 = Theme.Muted, AutoButtonColor = false,
-		LayoutOrder = #tab.Pages + 1, Parent = tab.Pills,
-	}, {corner(8), pad(14, 0)})
-	page.Pill.MouseButton1Click:Connect(function() tab:SelectPage(page) end)
-
-	table.insert(tab.Pages, page)
-	tab:Refresh()
-	if #tab.Pages == 1 then tab:SelectPage(page) end
-	return page
-end
-
-function Tab:AddSection(o)
-	local page = self.Pages[1] or self:AddPage("Page 1")
-	return page:AddSection(o)
-end
-
-function Page:AddSection(o)
-	local col = self.Columns[1]
-	local sec = setmetatable({
-		Page = self, Window = self.Window, Library = self.Library, Count = 0,
-	}, Section)
-
-	local box = create("Frame", {
-		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = Theme.Panel, BorderSizePixel = 0, Parent = col,
-	}, {corner(10), stroke(), list(0)})
-
-	local head = create("TextButton", {
-		Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = Theme.PurpleDark, BorderSizePixel = 0,
-		Text = "", AutoButtonColor = false, LayoutOrder = 1, Parent = box,
-	}, {corner(10)})
-	create("Frame", {Size = UDim2.new(1, 0, 0, 10), Position = UDim2.new(0, 0, 1, -10), BackgroundColor3 = Theme.PurpleDark, BorderSizePixel = 0, Parent = head})
-	create("Frame", {Size = UDim2.fromOffset(3, 14), Position = UDim2.new(0, 10, 0.5, -7), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, Parent = head}, {corner(2)})
-	text({Text = o.Name, Font = Theme.FontBold, Position = UDim2.fromOffset(22, 0), Size = UDim2.new(1, -50, 1, 0), Parent = head})
-	local arrow = text({
-		Text = "^", Font = Theme.FontBold, TextColor3 = Theme.Muted, TextXAlignment = Enum.TextXAlignment.Center,
-		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(20, 20), Parent = head,
-	})
-
-	sec.Body = create("Frame", {
-		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 2, Parent = box,
-	}, {list(0), pad(12, 2, 12, 6)})
-
-	head.MouseButton1Click:Connect(function()
-		sec.Body.Visible = not sec.Body.Visible
-		arrow.Text = sec.Body.Visible and "^" or "v"
-	end)
-	return sec
-end
-
--- rows ------------------------------------------------------------------
-
--- layout "right": control sits at the right edge of the row.
--- layout "stack": same on Dea, but full width under the title on Zyron.
-local function makeRow(sec, o, layout, w, h)
-	local zy = sec.Window.Style == "Zyron"
-	local stacked = zy and layout == "stack"
-	local desc = (not zy) and o.Description
-	local topH = zy and 38 or (desc and 54 or 46)
-
-	sec.Count = sec.Count + 1
-	local row = create("Frame", {
-		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
-		LayoutOrder = sec.Count, Parent = sec.Body,
-	}, {list(0)})
-	local topRow = create("Frame", {Size = UDim2.new(1, 0, 0, topH), BackgroundTransparency = 1, LayoutOrder = 1, Parent = row})
-
-	local reserve = stacked and 0 or (w + 10)
-	if zy then
-		local left = create("Frame", {Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Parent = topRow}, {
-			create("UIListLayout", {
-				FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6),
-				VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-		})
-		text({Text = o.Name, Font = Theme.FontBold, TextColor3 = Color3.fromRGB(184, 189, 214), Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 1, Parent = left})
-		local info = create("TextButton", {
-			Size = UDim2.fromOffset(16, 16), BackgroundColor3 = Color3.fromRGB(38, 42, 69), Text = "i", Font = Theme.FontBold,
-			TextSize = 10, TextColor3 = Theme.Muted, AutoButtonColor = false, LayoutOrder = 2, Parent = left,
-		}, {corner(8)})
-		info.MouseButton1Click:Connect(function() sec.Library:Notify(o.Description or o.Name) end)
-	else
-		create("Frame", {
-			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.fromOffset(32, 32),
-			BackgroundColor3 = Theme.Raised, BorderSizePixel = 0, Parent = topRow,
-		}, {
-			corner(8), stroke(),
-			text({Text = o.Icon or firstChar(o.Name), TextColor3 = Theme.Muted, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1)}),
-		})
-		text({
-			Text = o.Name, Position = UDim2.fromOffset(44, desc and 8 or 0),
-			Size = UDim2.new(1, -(44 + reserve), 0, desc and 18 or topH), Parent = topRow,
-		})
-		if desc then
-			text({Text = desc, TextSize = 11, TextColor3 = Theme.Muted, Position = UDim2.fromOffset(44, 27), Size = UDim2.new(1, -(44 + reserve), 0, 14), Parent = topRow})
-		end
-	end
-
-	local slot
-	if stacked then
-		local holder = create("Frame", {Size = UDim2.new(1, 0, 0, math.max(h, 36) + 10), BackgroundTransparency = 1, LayoutOrder = 2, Parent = row})
-		slot = create("Frame", {Size = UDim2.new(1, 0, 0, math.max(h, 36)), BackgroundTransparency = 1, Parent = holder})
-	else
-		slot = create("Frame", {
-			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.fromOffset(w, h),
-			BackgroundTransparency = 1, Parent = topRow,
-		})
-	end
-
-	create("Frame", {Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Theme.Line, BackgroundTransparency = 0.45, BorderSizePixel = 0, LayoutOrder = 9, Parent = row})
-	table.insert(sec.Page.Elements, {Frame = row, Name = (o.Name or ""):lower()})
-	return row, slot
-end
-
-local function plainRow(sec, name, height)
-	sec.Count = sec.Count + 1
-	local row = create("Frame", {Size = UDim2.new(1, 0, 0, height), BackgroundTransparency = 1, LayoutOrder = sec.Count, Parent = sec.Body})
-	table.insert(sec.Page.Elements, {Frame = row, Name = (name or ""):lower()})
-	return row
-end
-
--- controls --------------------------------------------------------------
-
-function Section:AddToggle(o)
-	local lib = self.Library
-	local zy = self.Window.Style == "Zyron"
-	local row, slot = makeRow(self, o, "right", zy and 28 or 40, zy and 28 or 22)
-	local api = {Type = "toggle", Value = false}
-
-	local btn = create("TextButton", {
-		Size = UDim2.fromScale(1, 1), Text = "", AutoButtonColor = false, BackgroundColor3 = Theme.Raised,
-		BorderSizePixel = 0, Parent = slot,
-	}, {corner(zy and 7 or 11), stroke()})
-	local knob, mark
-	if zy then
-		mark = text({Text = "v", Font = Theme.FontBold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Visible = false, Parent = btn})
-	else
-		knob = create("Frame", {
-			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 3, 0.5, 0), Size = UDim2.fromOffset(16, 16),
-			BackgroundColor3 = Theme.Muted, BorderSizePixel = 0, Parent = btn,
-		}, {corner(8)})
-	end
-
-	local function paint()
-		if zy then
-			btn.BackgroundColor3 = api.Value and Theme.Purple or Theme.Raised
-			mark.Visible = api.Value
-		else
-			tween(btn, {BackgroundColor3 = api.Value and Theme.Accent or Theme.Raised})
-			tween(knob, {
-				Position = api.Value and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
-				BackgroundColor3 = api.Value and Color3.new(1, 1, 1) or Theme.Muted,
-			})
-		end
-	end
-
-	function api:Set(v, silent)
-		api.Value = (v == true)
-		paint()
-		if o.Flag then lib.Flags[o.Flag] = api.Value end
-		if not silent then fire(o.Callback, api.Value) end
-	end
-	function api:Get() return api.Value end
-
-	btn.MouseButton1Click:Connect(function() api:Set(not api.Value) end)
-	api:Set(o.Default == true, true)
-	lib:Register(o.Flag, api)
-	return api
-end
-
-function Section:AddSlider(o)
-	local lib = self.Library
-	local min, max, inc = o.Min or 0, o.Max or 100, o.Increment or 1
-	local row, slot = makeRow(self, o, "stack", 190, 24)
-	local api = {Type = "slider", Value = min}
-
-	local track = create("Frame", {
-		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.new(1, -50, 0, 6),
-		BackgroundColor3 = Theme.Raised, BorderSizePixel = 0, Parent = slot,
-	}, {corner(3)})
-	local fill = create("Frame", {Size = UDim2.fromScale(0, 1), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, Parent = track}, {corner(3)})
-	local knob = create("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromOffset(14, 14),
-		BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Parent = track,
-	}, {corner(7)})
-	local shown = text({
-		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.fromOffset(46, 20),
-		TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Theme.Accent, Parent = slot,
-	})
-	local hit = create("TextButton", {Size = UDim2.new(1, -50, 1, 0), BackgroundTransparency = 1, Text = "", Parent = slot})
-
-	function api:Set(v, silent)
-		v = tonumber(v)
-		if not v then return end
-		v = math.clamp(math.floor(v / inc + 0.5) * inc, min, max)
-		api.Value = v
-		local a = (max == min) and 0 or (v - min) / (max - min)
-		fill.Size = UDim2.fromScale(a, 1)
-		knob.Position = UDim2.fromScale(a, 0.5)
-		shown.Text = ((inc < 1) and string.format("%.2f", v) or tostring(v)) .. (o.Suffix or "")
-		if o.Flag then lib.Flags[o.Flag] = v end
-		if not silent then fire(o.Callback, v) end
-	end
-	function api:Get() return api.Value end
-
-	dragArea(lib, hit, function(p)
-		local a = math.clamp((p.X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
-		api:Set(min + (max - min) * a)
-	end)
-	api:Set(o.Default or min, true)
-	lib:Register(o.Flag, api)
-	return api
-end
-
-function Section:AddDropdown(o)
-	local lib = self.Library
-	local row, slot = makeRow(self, o, "stack", 160, 28)
-	local multi = o.Multi == true
-	local options = o.Options or {}
-	local api = {Type = "dropdown", Value = multi and {} or nil, Options = options}
-
-	local head = create("TextButton", {
-		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.Raised, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Parent = slot,
-	}, {corner(8), stroke()})
-	local shown = text({Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -30, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = head})
-	text({Text = "v", TextColor3 = Theme.Muted, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(20, 20), Parent = head})
-
-	local extra = create("Frame", {
-		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = false, LayoutOrder = 3, Parent = row,
-	}, {list(2), pad(0, 0, 0, 8)})
-
-	local function isSelected(opt)
-		if multi then return table.find(api.Value, opt) ~= nil end
-		return api.Value == opt
-	end
-
-	local function refreshText()
-		if multi then
-			shown.Text = (#api.Value > 0) and table.concat(api.Value, ", ") or "None"
-		else
-			shown.Text = api.Value or "None"
-		end
-	end
-
-	local buttons = {}
-	local function paintOptions()
-		for opt, b in pairs(buttons) do
-			b.TextColor3 = isSelected(opt) and Theme.Accent or Theme.Text
-		end
-	end
-
-	local function commit(silent)
-		refreshText()
-		paintOptions()
-		if o.Flag then lib.Flags[o.Flag] = api.Value end
-		if not silent then fire(o.Callback, api.Value) end
-	end
-
-	local function build()
-		for _, b in pairs(buttons) do b:Destroy() end
-		buttons = {}
-		for idx, opt in ipairs(options) do
-			local b = create("TextButton", {
-				Size = UDim2.new(1, 0, 0, 28), BackgroundColor3 = Theme.Panel, BorderSizePixel = 0, Text = tostring(opt),
-				Font = Theme.Font, TextSize = 13, TextColor3 = Theme.Text, TextXAlignment = Enum.TextXAlignment.Left,
-				AutoButtonColor = false, LayoutOrder = idx, Parent = extra,
-			}, {corner(6), pad(10, 0)})
-			b.MouseButton1Click:Connect(function()
-				if multi then
-					local at = table.find(api.Value, opt)
-					if at then table.remove(api.Value, at) else table.insert(api.Value, opt) end
-				else
-					api.Value = opt
-					extra.Visible = false
-				end
-				commit()
-			end)
-			buttons[opt] = b
-		end
-		paintOptions()
-	end
-
-	function api:Set(v, silent)
-		if multi then
-			local out = {}
-			if type(v) == "table" then
-				for _, x in ipairs(v) do
-					if table.find(options, x) then table.insert(out, x) end
-				end
-			end
-			api.Value = out
-		elseif v == nil or table.find(options, v) then
-			api.Value = v
-		else
-			return
-		end
-		commit(silent)
-	end
-	function api:Get() return api.Value end
-	function api:SetOptions(list_)
-		options = list_
-		api.Options = list_
-		build()
-		api:Set(multi and {} or nil, true)
-	end
-
-	head.MouseButton1Click:Connect(function() extra.Visible = not extra.Visible end)
-	build()
-	if multi then api:Set(o.Default or {}, true) else api:Set(o.Default or options[1], true) end
-	lib:Register(o.Flag, api)
-	return api
-end
-
-function Section:AddKeybind(o)
-	local lib = self.Library
-	local row, slot = makeRow(self, o, "right", 70, 28)
-	local api = {Type = "keybind", Value = o.Default}
-	local listening = false
-
-	local btn = create("TextButton", {
-		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.Raised, BorderSizePixel = 0, AutoButtonColor = false,
-		Font = Theme.Font, TextSize = 12, TextColor3 = Theme.Text, Text = "", Parent = slot,
-	}, {corner(8), stroke()})
-
-	local function paint()
-		btn.Text = listening and "..." or (api.Value and api.Value.Name or "None")
-		btn.TextColor3 = listening and Theme.Accent or Theme.Text
-	end
-
-	function api:Set(v, silent)
-		if type(v) == "string" then
-			local ok, kc = pcall(function() return Enum.KeyCode[v] end)
-			v = ok and kc or nil
-		end
-		api.Value = v
-		paint()
-		if o.Flag then lib.Flags[o.Flag] = v end
-		if not silent then fire(o.Callback, v) end
-	end
-	function api:Get() return api.Value and api.Value.Name or "" end
-
-	btn.MouseButton1Click:Connect(function()
-		listening = true
-		paint()
-	end)
-	lib:Connect(UIS.InputBegan, function(i, processed)
-		if listening then
-			if i.UserInputType == Enum.UserInputType.Keyboard then
-				listening = false
-				api:Set(i.KeyCode ~= Enum.KeyCode.Escape and i.KeyCode or nil)
-			end
-		elseif not processed and api.Value and i.KeyCode == api.Value then
-			fire(o.OnPress)
-		end
-	end)
-
-	api:Set(o.Default, true)
-	lib:Register(o.Flag, api)
-	return api
-end
-
-function Section:AddColorPicker(o)
-	local lib = self.Library
-	local row, slot = makeRow(self, o, "right", 28, 28)
-	local h, s, v = 0, 0, 1
-	local api = {Type = "color", Value = Color3.new(1, 1, 1)}
-
-	local swatch = create("TextButton", {Size = UDim2.fromScale(1, 1), Text = "", AutoButtonColor = false, BorderSizePixel = 0, BackgroundColor3 = api.Value, Parent = slot}, {corner(8), stroke()})
-	local extra = create("Frame", {Size = UDim2.new(1, 0, 0, 164), BackgroundTransparency = 1, Visible = false, LayoutOrder = 3, Parent = row})
-
-	local sv = create("Frame", {Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 100), BackgroundColor3 = Color3.fromHSV(0, 1, 1), BorderSizePixel = 0, Active = true, Parent = extra}, {corner(6)})
-	create("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Parent = sv}, {
-		corner(6), create("UIGradient", {Transparency = NumberSequence.new(0, 1)}),
-	})
-	create("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, Parent = sv}, {
-		corner(6), create("UIGradient", {Rotation = 90, Transparency = NumberSequence.new(1, 0)}),
-	})
-	local svKnob = create("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 12), BackgroundTransparency = 1, ZIndex = 3, Parent = sv}, {corner(6), stroke(Color3.new(1, 1, 1), 2)})
-
-	local keys = {}
-	for i = 0, 6 do
-		table.insert(keys, ColorSequenceKeypoint.new(i / 6, Color3.fromHSV(i / 6, 1, 1)))
-	end
-	local hue = create("Frame", {Position = UDim2.fromOffset(0, 114), Size = UDim2.new(1, 0, 0, 12), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Active = true, Parent = extra}, {
-		corner(6), create("UIGradient", {Color = ColorSequence.new(keys)}),
-	})
-	local hueKnob = create("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(6, 18), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 3, Parent = hue}, {corner(3), stroke(Theme.Bg, 1)})
-
-	local hex = create("TextBox", {
-		Position = UDim2.fromOffset(0, 134), Size = UDim2.fromOffset(100, 26), BackgroundColor3 = Theme.Raised, BorderSizePixel = 0,
-		Font = Theme.Font, TextSize = 13, TextColor3 = Theme.Text, ClearTextOnFocus = false, Text = "", Parent = extra,
-	}, {corner(6), stroke()})
-
-	local function paint(silent)
-		local c = Color3.fromHSV(h, s, v)
-		api.Value = c
-		swatch.BackgroundColor3 = c
-		sv.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
-		svKnob.Position = UDim2.fromScale(s, 1 - v)
-		hueKnob.Position = UDim2.fromScale(h, 0.5)
-		hex.Text = toHex(c)
-		if o.Flag then lib.Flags[o.Flag] = c end
-		if not silent then fire(o.Callback, c) end
-	end
-
-	function api:Set(val, silent)
-		local c = (typeof(val) == "Color3") and val or fromHex(val)
-		if not c then return end
-		h, s, v = c:ToHSV()
-		paint(silent)
-	end
-	function api:Get() return toHex(api.Value) end
-
-	dragArea(lib, sv, function(p)
-		s = math.clamp((p.X - sv.AbsolutePosition.X) / sv.AbsoluteSize.X, 0, 1)
-		v = 1 - math.clamp((p.Y - sv.AbsolutePosition.Y) / sv.AbsoluteSize.Y, 0, 1)
-		paint()
-	end)
-	dragArea(lib, hue, function(p)
-		h = math.clamp((p.X - hue.AbsolutePosition.X) / hue.AbsoluteSize.X, 0, 0.999)
-		paint()
-	end)
-	hex.FocusLost:Connect(function()
-		local c = fromHex(hex.Text)
-		if c then api:Set(c) else hex.Text = toHex(api.Value) end
-	end)
-	swatch.MouseButton1Click:Connect(function() extra.Visible = not extra.Visible end)
-
-	api:Set(o.Default or Color3.new(1, 1, 1), true)
-	lib:Register(o.Flag, api)
-	return api
-end
-
-function Section:AddTextbox(o)
-	local lib = self.Library
-	local row, slot = makeRow(self, o, "stack", 170, 28)
-	local api = {Type = "textbox", Value = ""}
-
-	local box = create("TextBox", {
-		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.Raised, BorderSizePixel = 0, ClearTextOnFocus = false,
-		Font = Theme.Font, TextSize = 13, TextColor3 = Theme.Text, PlaceholderText = o.Placeholder or "",
-		PlaceholderColor3 = Theme.Muted, Text = "", TextXAlignment = Enum.TextXAlignment.Left, ClipsDescendants = true, Parent = slot,
-	}, {corner(8), stroke(), pad(10, 0)})
-
-	function api:Set(val, silent)
-		api.Value = tostring(val or "")
-		box.Text = api.Value
-		if o.Flag then lib.Flags[o.Flag] = api.Value end
-		if not silent then fire(o.Callback, api.Value) end
-	end
-	function api:Get() return api.Value end
-
-	box.FocusLost:Connect(function(enter)
-		api.Value = box.Text
-		if o.Flag then lib.Flags[o.Flag] = api.Value end
-		if enter or not o.EnterOnly then fire(o.Callback, api.Value, enter) end
-	end)
-	api:Set(o.Default or "", true)
-	lib:Register(o.Flag, api)
-	return api
-end
-
-function Section:AddButton(o)
-	local zy = self.Window.Style == "Zyron"
-	if zy then
-		local row = plainRow(self, o.Name, 50)
-		local btn = create("TextButton", {
-			Position = UDim2.fromOffset(0, 5), Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = Color3.fromRGB(26, 20, 66),
-			BorderSizePixel = 0, Text = "", AutoButtonColor = false, Parent = row,
-		}, {corner(10), stroke(Color3.fromRGB(44, 39, 102))})
-		create("Frame", {Size = UDim2.fromOffset(3, 16), Position = UDim2.new(0, 10, 0.5, -8), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, Parent = btn}, {corner(2)})
-		text({Text = o.Name, Font = Theme.FontBold, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = btn})
-		text({
-			Text = ">", Font = Theme.FontBold, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -6, 0.5, 0), Size = UDim2.fromOffset(28, 28),
-			BackgroundTransparency = 0, BackgroundColor3 = Theme.Bg, Parent = btn,
-		}, {corner(8)})
-		btn.MouseButton1Click:Connect(function() fire(o.Callback) end)
-		return btn
-	end
-	local row, slot = makeRow(self, o, "right", 64, 28)
-	local btn = create("TextButton", {
-		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.Purple, BorderSizePixel = 0, AutoButtonColor = false,
-		Text = o.ButtonText or "Go", Font = Theme.FontBold, TextSize = 12, TextColor3 = Color3.new(1, 1, 1), Parent = slot,
-	}, {corner(8)})
-	btn.MouseButton1Click:Connect(function() fire(o.Callback) end)
-	return btn
-end
-
-function Section:AddLabel(str)
-	local row = plainRow(self, str, 28)
-	local lbl = text({Text = str, TextColor3 = Theme.Muted, TextSize = 12, TextWrapped = true, Size = UDim2.fromScale(1, 1), Parent = row})
-	return {SetText = function(_, t) lbl.Text = t end}
-end
-
--- config section --------------------------------------------------------
-
-function Window:AddConfigSection(page, column)
-	local lib = self.Library
-	local sec = page:AddSection({Name = "Config", Column = column or 2})
-	if not lib:CanSave() then
-		sec:AddLabel("This executor has no file functions, so configs are off.")
-		return sec
-	end
-	local nameBox = sec:AddTextbox({Name = "Save name", Placeholder = "Enter save name…"})
-	local picker = sec:AddDropdown({Name = "Saves", Options = lib:ListConfigs()})
-	local function refresh() picker:SetOptions(lib:ListConfigs()) end
-
-	sec:AddButton({Name = "Create Save", Callback = function()
-		local ok, err = lib:SaveConfig(nameBox.Value)
-		lib:Notify(ok and ("Saved " .. nameBox.Value) or ("Save failed: " .. tostring(err)))
-		refresh()
-	end})
-	sec:AddButton({Name = "Load Selected", Callback = function()
-		if not picker.Value then return lib:Notify("Pick a save first") end
-		local ok, err = lib:LoadConfig(picker.Value)
-		lib:Notify(ok and ("Loaded " .. picker.Value) or ("Load failed: " .. tostring(err)))
-	end})
-	sec:AddButton({Name = "Delete Selected", Callback = function()
-		if not picker.Value then return lib:Notify("Pick a save first") end
-		local ok, err = lib:DeleteConfig(picker.Value)
-		lib:Notify(ok and "Deleted" or ("Delete failed: " .. tostring(err)))
-		refresh()
-	end})
-	return sec
-end
-
-return KhangUI
-end)()
+-- Adapter: draws the Khang Hub script with redzlib (redz-V5-remake) while keeping the
+-- window / tab / section / element surface the script was written against.
+--
+-- Provenance of every redzlib name used below: read from
+--   https://raw.githubusercontent.com/tlredz/Library/refs/heads/main/redz-V5-remake/main.luau
+-- (the URL from your pasted UI). Nothing here is recalled from memory.
+-- Look and constants (title, subtitle, Fluent teal glass and ZyronX gradient frame) come from your paste.
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 
+-- ───────────────────────── settings ─────────────────────────
 local SETTINGS = {
-	Title = "Khang Hub",
-	Subtitle = "Blox Fruits",
-	SaveDir = "Khang", -- the script itself reads and writes Khang/<name>.json
+	RedzUrl = "https://raw.githubusercontent.com/tlredz/Library/refs/heads/main/redz-V5-remake/main.luau",
+	Title = "Khang Hub : Blox Fruit",
+	SubTitle = "by Khang",
+	-- redzlib persists window size / tab width here (no "/" allowed by redzlib).
+	ScriptFolder = "KhangHub",
+	-- The script itself reads and writes Khang/<name>.json, so Save/Load must use that folder.
+	SaveDir = "Khang",
 	ToggleKey = Enum.KeyCode.LeftControl,
+	Accent = Color3.fromRGB(0, 255, 255),
+	Teal = Color3.fromRGB(62, 170, 176),
+	Purple = Color3.fromRGB(140, 144, 150),
+	TabWidth = 150,
+	-- Your own faded picture (an rbxassetid you have the rights to). Empty = none.
+	BackgroundImage = "",
+	-- Static numbers copied from your paste. They are not live counts.
+	-- LayoutOrder bands: group * GROUP_STEP + section * SECTION_STEP + element index.
+	GROUP_STEP = 1000000,
+	SECTION_STEP = 1000,
 }
 
+-- Tab icons that redzlib could not resolve by name. The ids come from the icon list in your first paste.
+local TAB_ICONS = {
+	Config = "rbxassetid://7734053495",
+	Settings = "rbxassetid://7734053495",
+	Stats = "rbxassetid://7040410130",
+	Status = "rbxassetid://7040410130",
+	Fruit = "rbxassetid://11155986081",
+	Shop = "rbxassetid://6031265976",
+	Quests = "rbxassetid://13075622619",
+	Misc = "rbxassetid://10709783577",
+	Extras = "rbxassetid://6031265976",
+}
+local DEFAULT_TAB_ICON = "rbxassetid://10709783577"
+
+-- redzlib Dropdown has no way to change its selection from code. This text is inserted just
+-- before the end of Tab:AddDropdown (locals aL, aM, aP, aQ, aR, aS, aC, aZ, X are all in scope there).
+-- If redzlib is updated and the anchor no longer matches exactly once, the patch is skipped and
+-- dropdown Set is reported as unavailable. Nothing else is affected.
+local DROPDOWN_ANCHOR = "u(aE.Activated,function()\na1(not aO)\nend)\n\nreturn aL\nend"
+local DROPDOWN_PATCH = [[
+aL.SELECT_VALUE=function(_v)
+if aC then
+if type(_v)~="table"then return false end
+for _i=1,#aR do
+local _o=aR[_i]
+local _on=_v[_o.Name]==true or table.find(_v,_o.Name)~=nil
+aQ[_o.Name]=_on
+_o.Selected=_on
+if X and _o.Instance then X.SetOptionValue(_o,_on)end
+end
+table.clear(aP)
+else
+local _o=aS[tostring(_v)]
+if not _o then return false end
+if aM and aM~=_o then
+aM.Selected=false
+if X and aM.Instance then X.SetOptionValue(aM,false)end
+end
+aM=_o
+_o.Selected=true
+if X and _o.Instance then X.SetOptionValue(_o,true)end
+end
+aZ()
+return true
+end
+]]
+
+-- ───────────────────────── helpers ─────────────────────────
 local function str(v)
 	if v == nil then
 		return ""
@@ -1248,6 +500,140 @@ local function str(v)
 	return tostring(v)
 end
 
+local function deepClone(t)
+	local out = {}
+	for k, v in pairs(t) do
+		if type(v) == "table" then
+			out[k] = deepClone(v)
+		else
+			out[k] = v
+		end
+	end
+	return out
+end
+
+local function copyMap(t)
+	local out = {}
+	if type(t) == "table" then
+		for k, v in pairs(t) do
+			out[k] = v
+		end
+	end
+	return out
+end
+
+local warned = {}
+local function warnOnce(key, message)
+	if not warned[key] then
+		warned[key] = true
+		warn("[KhangUI] " .. message)
+	end
+end
+
+-- ───────────────────────── redzlib loading ─────────────────────────
+local function fetchRedz()
+	local cacheFile = SETTINGS.ScriptFolder .. "/redz.luau"
+	local lastError = "unknown"
+	-- A real redzlib file is far larger than 1000 characters; anything shorter is an error page or a cut-off download.
+	for attempt = 1, 6 do
+		local ok, result = pcall(game.HttpGet, game, SETTINGS.RedzUrl)
+		if ok and type(result) == "string" and #result > 1000 then
+			pcall(function()
+				if makefolder and isfolder and not isfolder(SETTINGS.ScriptFolder) then
+					makefolder(SETTINGS.ScriptFolder)
+				end
+				writefile(cacheFile, result)
+			end)
+			return result
+		end
+		lastError = ok and "empty or truncated response" or tostring(result)
+		task.wait(1)
+	end
+	if isfile and readfile and isfile(cacheFile) then
+		local ok, cached = pcall(readfile, cacheFile)
+		if ok and type(cached) == "string" and #cached > 1000 then
+			warn("[KhangUI] redzlib download failed (" .. lastError .. "); using the cached copy.")
+			return cached
+		end
+	end
+	error("[KhangUI] cannot download redzlib: " .. lastError, 0)
+end
+
+local function loadRedz()
+	local src = fetchRedz()
+	src = string.gsub(src, "\r\n", "\n")
+
+	local chunk = nil
+	local hasSelect = false
+
+	local first = string.find(src, DROPDOWN_ANCHOR, 1, true)
+	if first then
+		local second = string.find(src, DROPDOWN_ANCHOR, first + 1, true)
+		if not second then
+			local patched = string.sub(src, 1, first - 1) .. DROPDOWN_PATCH .. string.sub(src, first)
+			local compiled = loadstring(patched)
+			if compiled then
+				chunk = compiled
+				hasSelect = true
+			end
+		end
+	end
+
+	if not chunk then
+		chunk = assert(loadstring(src))
+	end
+
+	return chunk(), hasSelect
+end
+
+-- Graphite surfaces with one muted accent. Plain on purpose: flat colors, hairline borders, no glow, no gradients.
+local function registerTheme(lib)
+	local base = lib.Themes and lib.Themes.Darker
+	if not base then
+		warnOnce("theme", "redzlib has no Darker theme to clone; keeping its default look.")
+		return nil
+	end
+	local theme = deepClone(base)
+	theme.Name = "KhangGraphite"
+
+	local c = theme.Colors
+	c.Background = ColorSequence.new(Color3.fromRGB(20, 21, 24))
+	c.Primary = SETTINGS.Teal
+	c.OnPrimary = Color3.fromRGB(120, 124, 130)
+	c.ScrollBar = Color3.fromRGB(70, 74, 82)
+	c.Stroke = Color3.fromRGB(44, 46, 52)
+	c.Icons = Color3.fromRGB(190, 194, 200)
+	c.Link = Color3.fromRGB(170, 174, 180)
+	c.JoinButton = Color3.fromRGB(52, 56, 62)
+	c.Dialog.Background = Color3.fromRGB(24, 25, 28)
+	c.Buttons.Default = Color3.fromRGB(28, 29, 33)
+	c.Buttons.Holding = Color3.fromRGB(36, 38, 43)
+	c.Border.Default = Color3.fromRGB(44, 46, 52)
+	c.Border.Holding = SETTINGS.Teal
+	c.Text.Dark = Color3.fromRGB(214, 216, 220)
+	c.Text.Darker = Color3.fromRGB(140, 144, 150)
+	c.Slider.SliderBar = Color3.fromRGB(52, 56, 62)
+	c.Dropdown.Holder = Color3.fromRGB(24, 25, 28)
+
+	theme.Font.Bold = Enum.Font.BuilderSansBold
+	theme.Font.ExtraBold = Enum.Font.BuilderSansExtraBold
+	theme.Font.SliderValue = Enum.Font.BuilderSansBold
+	theme.BackgroundTransparency = 0
+
+	lib.Themes.KhangGraphite = theme
+	lib.Default.Theme = "KhangGraphite"
+	lib.Default.TabSize = SETTINGS.TabWidth
+	return theme
+end
+
+local function findGui()
+	local root = (gethui or function()
+		return game:GetService("CoreGui")
+	end)()
+	return root:FindFirstChild("redz-library-v5")
+end
+
+-- ───────────────────────── look (all instance names below come from redzlib's source) ─────────────────────────
 local function newInstance(className, props, parent)
 	local inst = Instance.new(className)
 	for k, v in pairs(props) do
@@ -1257,20 +643,204 @@ local function newInstance(className, props, parent)
 	return inst
 end
 
+-- Small purple uppercase header, like the section titles in ZyronX.
+local function styleHeader(label)
+	label.TextSize = 11
+	label.TextColor3 = SETTINGS.Purple
+	label.Font = Enum.Font.BuilderSansBold
+end
+
+local function decorate(win, rw, gui)
+	local lp = Players.LocalPlayer
+	local window = win.Gui:FindFirstChild("Window")
+	assert(window, "redzlib 'Window' frame not found")
+
+	local corner = window:FindFirstChildOfClass("UICorner")
+	if corner then
+		corner.CornerRadius = UDim.new(0, 8)
+	end
+
+	newInstance("UIStroke", {
+		Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = Color3.fromRGB(50, 52, 58),
+	}, window)
+
+	local comps = window:FindFirstChild("Components")
+	local top = comps and comps:FindFirstChild("TopBar")
+
+	local scroll = comps and comps:FindFirstChild("TabsScroll")
+	local layout = scroll and scroll:FindFirstChildOfClass("UIListLayout")
+	local searchBox = nil
+	if scroll and layout then
+		layout.SortOrder = Enum.SortOrder.LayoutOrder
+
+		-- Profile card (Fluent): avatar, display name, role.
+		local card = newInstance("Frame", {
+			Name = "ProfileCard",
+			LayoutOrder = -2,
+			Size = UDim2.new(1, 0, 0, 44),
+			BackgroundColor3 = Color3.fromRGB(28, 29, 33),
+		}, scroll)
+		newInstance("UICorner", { CornerRadius = UDim.new(0, 10) }, card)
+		newInstance("UIStroke", { Color = Color3.fromRGB(44, 46, 52), Thickness = 1 }, card)
+		local avatar = newInstance("ImageLabel", {
+			Size = UDim2.fromOffset(30, 30),
+			Position = UDim2.new(0, 7, 0.5, 0),
+			AnchorPoint = Vector2.new(0, 0.5),
+			BackgroundColor3 = Color3.fromRGB(16, 16, 18),
+		}, card)
+		newInstance("UICorner", { CornerRadius = UDim.new(1, 0) }, avatar)
+		newInstance("TextLabel", {
+			Position = UDim2.new(0, 44, 0, 7),
+			Size = UDim2.new(1, -50, 0, 14),
+			BackgroundTransparency = 1,
+			Text = lp.DisplayName,
+			TextSize = 12,
+			Font = Enum.Font.BuilderSansBold,
+			TextColor3 = Color3.new(1, 1, 1),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}, card)
+		newInstance("TextLabel", {
+			Position = UDim2.new(0, 44, 0, 23),
+			Size = UDim2.new(1, -50, 0, 12),
+			BackgroundTransparency = 1,
+			Text = "Member",
+			TextSize = 10,
+			Font = Enum.Font.BuilderSansMedium,
+			TextColor3 = Color3.fromRGB(150, 154, 160),
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}, card)
+		task.spawn(function()
+			local ok, content = pcall(function()
+				return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+			end)
+			if ok and content then
+				avatar.Image = content
+			end
+		end)
+
+		-- Search box (Fluent).
+		local holder = newInstance("Frame", {
+			Name = "TabSearch",
+			LayoutOrder = -1,
+			Size = UDim2.new(1, 0, 0, 26),
+			BackgroundColor3 = Color3.fromRGB(28, 29, 33),
+		}, scroll)
+		newInstance("UICorner", { CornerRadius = UDim.new(0, 8) }, holder)
+		newInstance("UIStroke", { Color = Color3.fromRGB(44, 46, 52), Thickness = 1 }, holder)
+		newInstance("ImageLabel", {
+			Size = UDim2.fromOffset(13, 13),
+			Position = UDim2.new(0, 8, 0.5, 0),
+			AnchorPoint = Vector2.new(0, 0.5),
+			BackgroundTransparency = 1,
+			Image = "rbxassetid://10734943674",
+			ImageColor3 = Color3.fromRGB(150, 154, 160),
+		}, holder)
+		searchBox = newInstance("TextBox", {
+			Position = UDim2.new(0, 26, 0, 0),
+			Size = UDim2.new(1, -30, 1, 0),
+			BackgroundTransparency = 1,
+			PlaceholderText = "Search...",
+			PlaceholderColor3 = Color3.fromRGB(120, 124, 130),
+			Text = "",
+			ClearTextOnFocus = false,
+			TextSize = 11,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = Color3.new(1, 1, 1),
+			Font = Enum.Font.BuilderSansMedium,
+		}, holder)
+
+		local count = 0
+		table.insert(win.Connections, scroll.ChildAdded:Connect(function(child)
+			if child:IsA("TextButton") and child.Name == "Button" then
+				count = count + 1
+				child.LayoutOrder = count
+			end
+		end))
+		local box = searchBox
+		table.insert(win.Connections, box:GetPropertyChangedSignal("Text"):Connect(function()
+			local q = string.lower(box.Text)
+			for _, child in ipairs(scroll:GetChildren()) do
+				if child:IsA("TextButton") and child.Name == "Button" then
+					local label = child:FindFirstChild("Title")
+					local name = label and string.lower(label.Text) or ""
+					child.Visible = q == "" or string.find(name, q, 1, true) ~= nil
+				end
+			end
+		end))
+	end
+
+end
+
+
+local function buildInfoTab(win, rw, gui)
+	local info = rw:MakeTab({ Title = "Information", Icon = "Info" })
+	local lp = Players.LocalPlayer
+
+	local function section(name)
+		local h = info:AddSection(name)
+		styleHeader(h.TITLE_LABEL)
+		h.TITLE_LABEL.Text = name
+	end
+
+	section("Profile")
+	info:AddParagraph(
+		lp.DisplayName .. " (@" .. lp.Name .. ")",
+		"ID " .. tostring(lp.UserId) .. "  /  " .. tostring(lp.AccountAge) .. " days old"
+	)
+
+	section("Server Live")
+	local live = info:AddParagraph("FPS / Ping / Players", "...")
+	local frames = 0
+	table.insert(win.Connections, RunService.Heartbeat:Connect(function()
+		frames = frames + 1
+	end))
+	task.spawn(function()
+		while gui.Parent do
+			task.wait(1)
+			local fps = frames
+			frames = 0
+			local ping = 0
+			pcall(function()
+				ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
+			end)
+			pcall(function()
+				live.DESCRIPTION_LABEL.Text = string.format(
+					"FPS %d  /  Ping %d ms  /  Players %d/%d",
+					fps,
+					ping,
+					#Players:GetPlayers(),
+					Players.MaxPlayers
+				)
+			end)
+		end
+	end)
+
+	section("Credits")
+	info:AddParagraph("Khang Hub", "Hub by Khang.\nUI: redzlib by tlredz.")
+end
+
+-- ───────────────────────── window ─────────────────────────
 local UI = {}
 
 function UI.CreateWindow(cfg)
 	cfg = cfg or {}
-	local lib = KhangUI
-	local theme = lib.Theme
-	local kwin = lib:CreateWindow({
+
+	local lib, hasSelect = loadRedz()
+	local theme = registerTheme(lib)
+
+	local rw = lib:MakeWindow({
 		Title = SETTINGS.Title,
-		Subtitle = SETTINGS.Subtitle,
-		Style = "Dea",
-		ToggleKey = SETTINGS.ToggleKey,
-		SearchText = "Search...",
+		SubTitle = SETTINGS.SubTitle,
+		ScriptFolder = SETTINGS.ScriptFolder,
 	})
-	local gui = kwin.Gui
+
+	rw:NewMinimizer({ KeyCode = SETTINGS.ToggleKey })
+
+	local gui = findGui()
+	assert(gui, "[KhangUI] redzlib ScreenGui 'redz-library-v5' not found after MakeWindow")
 
 	local win = {
 		Gui = gui,
@@ -1278,9 +848,12 @@ function UI.CreateWindow(cfg)
 		Flags = {},
 		Index = {},
 		Language = cfg.Language or "English",
-		Raw = kwin,
+		Raw = rw,
 		Lib = lib,
+		Theme = theme,
 	}
+
+	local headers = {}
 
 	local function selfless(a, b)
 		if a == win then
@@ -1289,41 +862,154 @@ function UI.CreateWindow(cfg)
 		return a
 	end
 
-	-- a small button for phones, which have no keyboard to toggle the window
-	local toggle = newInstance("TextButton", {
-		Name = "KhangToggle",
-		Size = UDim2.fromOffset(38, 38),
-		Position = UDim2.new(0, 10, 0.5, -19),
-		BackgroundColor3 = theme.Raised,
-		BorderSizePixel = 0,
-		AutoButtonColor = false,
-		Text = "K",
-		Font = theme.FontBold,
-		TextSize = 16,
-		TextColor3 = theme.Text,
-		ZIndex = 50,
-	}, gui)
-	newInstance("UICorner", { CornerRadius = UDim.new(0, 8) }, toggle)
-	newInstance("UIStroke", { Color = theme.Line, Thickness = 1 }, toggle)
-	toggle.MouseButton1Click:Connect(function()
-		kwin.Main.Visible = not kwin.Main.Visible
-	end)
-
-	function win.Notify(a, b)
-		local n = selfless(a, b)
-		if type(n) ~= "table" then
-			n = { Content = str(n) }
+	-- Look first (so tab buttons get ordered), then the Info tab.
+	-- Custom look, driven from the Settings tab (win.CustomUI).
+	local custom = {}
+	win.CustomUI = custom
+	local function currentWindow()
+		return gui:FindFirstChild("Window")
+	end
+	function custom.Window()
+		return currentWindow()
+	end
+	function custom.SetAccent(r, g, b)
+		local color = Color3.fromRGB(r, g, b)
+		if win.Theme then
+			local c = win.Theme.Colors
+			c.Primary = color
+			c.ScrollBar = color
+			c.Border.Holding = color
+			pcall(function()
+				lib:SetTheme(win.Theme.Name)
+			end)
 		end
-		local title, content = str(n.Title or n.Name), str(n.Content or n.Text)
-		lib:Notify(title ~= "" and (title .. ": " .. content) or content, tonumber(n.Duration or n.Time))
+		local window = currentWindow()
+	end
+	function custom.SetTransparency(alpha)
+		if win.Theme then
+			win.Theme.BackgroundTransparency = alpha
+			pcall(function()
+				lib:SetTheme(win.Theme.Name)
+			end)
+		end
+	end
+	function custom.SetSize(width, height)
+		local window = currentWindow()
+		if window then
+			window.Size = UDim2.fromOffset(width, height)
+		end
+	end
+	function custom.SetScale(scale)
+		local window = currentWindow()
+		if not window then
+			return
+		end
+		local ui = window:FindFirstChild("KhangScale")
+		if not ui then
+			ui = newInstance("UIScale", { Name = "KhangScale" }, window)
+		end
+		ui.Scale = scale
+	end
+	function custom.SetCorner(px)
+		local window = currentWindow()
+		if not window then
+			return
+		end
+		local corner = window:FindFirstChildOfClass("UICorner")
+		if corner then
+			corner.CornerRadius = UDim.new(0, px)
+		end
+		local image = window:FindFirstChild("KhangBackground")
+		local imageCorner = image and image:FindFirstChildOfClass("UICorner")
+		if imageCorner then
+			imageCorner.CornerRadius = UDim.new(0, px)
+		end
+	end
+	-- id: an asset number or "rbxassetid://number" of a picture you may use; empty removes it
+	function custom.SetBackground(id, opacity)
+		local window = currentWindow()
+		if not window then
+			return
+		end
+		local image = window:FindFirstChild("KhangBackground")
+		local digits = string.match(tostring(id or ""), "%d+")
+		if not digits then
+			if image then
+				image:Destroy()
+			end
+			return
+		end
+		if not image then
+			image = newInstance("ImageLabel", {
+				Name = "KhangBackground",
+				ZIndex = 0,
+				BackgroundTransparency = 1,
+				ScaleType = Enum.ScaleType.Crop,
+				Size = UDim2.fromScale(1, 1),
+			}, window)
+			local corner = window:FindFirstChildOfClass("UICorner")
+			newInstance("UICorner", { CornerRadius = corner and corner.CornerRadius or UDim.new(0, 8) }, image)
+		end
+		image.Image = "rbxassetid://" .. digits
+		image.ImageTransparency = 1 - math.clamp((tonumber(opacity) or 30) / 100, 0, 1)
 	end
 
-	-- ── tabs, pages (sub tabs), sections and controls ──
-	local function makeSection(page, tabName, scfg)
-		scfg = scfg or {}
-		local sname = str(scfg.Name or scfg.Title)
-		local ksec = page:AddSection({ Name = sname, Column = 1 })
-		local sec = { Window = win }
+	local okLook, errLook = pcall(decorate, win, rw, gui)
+	if not okLook then
+		warnOnce("decorate", "look not applied: " .. tostring(errLook))
+	end
+	local okInfo, errInfo = pcall(buildInfoTab, win, rw, gui)
+	if not okInfo then
+		warnOnce("info", "Info tab failed: " .. tostring(errInfo))
+	end
+
+	-- ── language of section headers (element names are renamed by the script itself) ──
+	local function applyLanguage()
+		local vi = win.Language == "Tiếng Việt"
+		local dict = win.Dictionary
+		for _, h in ipairs(headers) do
+			local text = h.english
+			if vi and type(dict) == "table" then
+				text = dict[h.english] or dict[h.english] or h.english
+			end
+			pcall(function()
+				h.label.Text = text
+			end)
+		end
+	end
+
+	local function addHeader(obj, english)
+		table.insert(headers, { label = obj.TITLE_LABEL, english = english })
+		styleHeader(obj.TITLE_LABEL)
+		obj.TITLE_LABEL.Text = english
+		if win.Language == "Tiếng Việt" then
+			applyLanguage()
+		end
+	end
+
+	-- Sorting: all rows of a tab get an explicit LayoutOrder so sections stay grouped
+	-- even when the script adds to an older section after creating a newer one.
+	local function place(tab, obj, order)
+		local inst = obj and obj.VISIBLE_ELEMENT
+		if typeof(inst) ~= "Instance" then
+			return
+		end
+		if not tab.layout then
+			local container = inst.Parent
+			local layout = container and container:FindFirstChildOfClass("UIListLayout")
+			if layout then
+				layout.SortOrder = Enum.SortOrder.LayoutOrder
+				tab.layout = layout
+			else
+				warnOnce("layout:" .. tab.name, "no UIListLayout found for tab '" .. tab.name .. "'; rows keep creation order.")
+			end
+		end
+		inst.LayoutOrder = order
+	end
+
+	-- ── section ──
+	local function newSection(tab, base, sname)
+		local sec = { n = 0, Window = win }
 		local lastRow = {
 			FindFirstChildWhichIsA = function()
 				return nil
@@ -1335,143 +1021,206 @@ function UI.CreateWindow(cfg)
 			end,
 		}
 
-		local function newestRow()
-			local best = nil
-			for _, child in ipairs(ksec.Body:GetChildren()) do
-				if child:IsA("Frame") and (not best or child.LayoutOrder > best.LayoutOrder) then
-					best = child
-				end
-			end
-			return best
-		end
-		local function nameLabel(row, name)
-			if row then
-				for _, d in ipairs(row:GetDescendants()) do
-					if d:IsA("TextLabel") and d.Text == name then
-						return d
-					end
-				end
-			end
-			return nil
-		end
-
 		local function addControl(kind, c)
 			c = c or {}
-			local name = str(c.Name)
-			local desc = nil
-			if c.Desc ~= nil and c.Desc ~= "" then
-				desc = str(c.Desc)
-			end
+			sec.n = sec.n + 1
+
 			local cb = c.Callback
 			local function fire(...)
 				if cb then
 					cb(...)
 				end
 			end
-			local multi = (kind == "Dropdown" and c.Multi == true)
-			local ctl = { Kind = kind, Default = c.Default, Multi = multi, Flag = c.Flag }
-			local api
+
+			local name = str(c.Name)
+			local desc = c.Desc
+			local ctl = {
+				Kind = kind,
+				Default = c.Default,
+				Multi = (kind == "Dropdown" and c.Multi == true),
+				Flag = c.Flag,
+			}
+			local getValue = function()
+				return nil
+			end
+			local raw
 
 			if kind == "Toggle" then
-				api = ksec:AddToggle({ Name = name, Description = desc, Default = c.Default == true, Callback = fire })
-				if c.Default == true then
-					fire(true) -- the engine expects the starting value to be reported once
-				end
+				raw = tab.rt:AddToggle({
+					Name = name,
+					Desc = desc,
+					Default = c.Default == true,
+					Callback = function(v)
+						fire(v)
+					end,
+				})
 				ctl.Set = function(v)
-					api:Set(v == true)
+					raw:SetValue(v == true)
+				end
+				getValue = function()
+					return raw.Value
 				end
 			elseif kind == "Slider" then
-				api = ksec:AddSlider({ Name = name, Description = desc, Min = c.Min, Max = c.Max, Increment = c.Step or 1, Default = c.Default, Callback = fire })
+				raw = tab.rt:AddSlider({
+					Name = name,
+					Desc = desc,
+					Min = c.Min,
+					Max = c.Max,
+					Increment = c.Step,
+					Default = c.Default,
+					Callback = function(v)
+						fire(v)
+					end,
+				})
 				ctl.Set = function(v)
-					api:Set(v)
+					v = tonumber(v)
+					if v then
+						raw:SetValue(v)
+					end
+				end
+				getValue = function()
+					return raw.Value
 				end
 			elseif kind == "Dropdown" then
-				local options = c.Values or {}
+				local multi = ctl.Multi
+				local cur
+				if multi then
+					cur = {}
+				elseif type(c.Default) == "string" then
+					cur = c.Default
+				else
+					cur = ""
+				end
+				local ready = false
 				local default = nil
 				if type(c.Default) == "string" or type(c.Default) == "table" then
 					default = c.Default
 				end
-				api = ksec:AddDropdown({ Name = name, Description = desc, Options = options, Multi = multi, Default = default, Callback = fire })
-				if not multi and default == nil then
-					api:Set(nil, true) -- no starting selection, as the engine expects
-				end
-				ctl.Values = options
+
+				raw = tab.rt:AddDropdown({
+					Name = name,
+					Desc = desc,
+					Options = c.Values or {},
+					Default = default,
+					MultiSelect = multi,
+					Callback = function(v)
+						if multi then
+							cur = copyMap(v)
+						else
+							cur = v
+							-- redzlib reports "" at creation when there is no default; not a user change.
+							if v == "" and not ready then
+								return
+							end
+						end
+						fire(v)
+					end,
+				})
+				task.defer(function()
+					ready = true
+				end)
+
 				ctl.Set = function(v)
+					if not raw.SELECT_VALUE then
+						warnOnce("dropdownset", "redzlib changed: dropdown Set is unavailable (patch anchor not found).")
+						return
+					end
 					if multi then
-						local list = {}
+						local m = {}
 						if type(v) == "table" then
 							for k, val in pairs(v) do
 								if type(k) == "number" then
-									table.insert(list, val)
+									m[val] = true
 								elseif val == true then
-									table.insert(list, k)
+									m[k] = true
 								end
 							end
 						end
-						api:Set(list)
+						if raw.SELECT_VALUE(m) then
+							cur = m
+						end
 					else
-						api:Set(v)
+						if raw.SELECT_VALUE(v) then
+							cur = tostring(v)
+						end
 					end
 				end
+				ctl.Values = c.Values or {}
 				ctl.SetValues = function(list)
 					if type(list) == "table" then
-						api:SetOptions(list)
+						raw:NewOptions(list)
 						ctl.Values = list
 					end
 				end
+				getValue = function()
+					return cur
+				end
 			elseif kind == "TextBox" then
-				local default = ""
+				local default = nil
 				if c.Default ~= nil then
 					default = tostring(c.Default)
 				end
-				api = ksec:AddTextbox({ Name = name, Description = desc, Placeholder = c.Placeholder, Default = default, Callback = fire })
+				raw = tab.rt:AddTextBox({
+					Name = name,
+					Desc = desc,
+					Default = default,
+					Placeholder = c.Placeholder,
+					Callback = function(v)
+						fire(v)
+					end,
+				})
 				ctl.Set = function(v)
-					api:Set(tostring(v))
+					v = tostring(v)
+					local changed = raw.TEXTBOX.Text ~= v
+					raw:SetText(v)
+					if changed then
+						fire(v)
+					end
+				end
+				getValue = function()
+					return raw.TEXTBOX.Text
 				end
 			else -- Button
-				api = ksec:AddButton({
+				raw = tab.rt:AddButton({
 					Name = name,
-					Description = desc,
-					ButtonText = "Run",
+					Desc = desc,
 					Callback = function()
 						fire()
 					end,
 				})
-			end
-
-			local row = newestRow()
-			if kind == "Button" then
 				ctl.Set = function(text)
-					local label = nameLabel(row, name)
-					if label then
-						label.Text = str(text)
-					end
+					raw:SetTitle(str(text))
 				end
 			end
+
+			place(tab, raw, base + sec.n)
+
 			setmetatable(ctl, {
 				__index = function(_, k)
-					if k == "Value" and kind ~= "Button" then
-						return api.Value
+					if k == "Value" then
+						return getValue()
 					end
 					return nil
 				end,
 			})
-			ctl.Raw = api
+			ctl.Raw = raw
 
 			if c.Flag then
 				win.Flags[c.Flag] = ctl
 			end
+
 			lastRow = {
 				FindFirstChildWhichIsA = function(_, className)
 					if className == "TextLabel" then
-						return nameLabel(row, name)
+						return raw.TITLE_LABEL
 					elseif className == "TextBox" then
-						return row and row:FindFirstChildWhichIsA("TextBox", true)
+						return raw.TEXTBOX
 					end
 					return nil
 				end,
 			}
-			table.insert(win.Index, { Name = name, Holder = { Parent = { Name = tabName }, Title = sname } })
+
+			table.insert(win.Index, { Name = name, Holder = { Parent = { Name = tab.name }, Title = sname } })
 			return ctl
 		end
 
@@ -1491,62 +1240,146 @@ function UI.CreateWindow(cfg)
 			return addControl("TextBox", c)
 		end
 		sec.AddLabel = function(_, text)
-			local label = ksec:AddLabel(str(text))
-			local current = str(text)
+			sec.n = sec.n + 1
+			local function short(t)
+				return #t <= 72 and not string.find(t, "\n", 1, true)
+			end
+			local first = str(text)
+			local para
+			if short(first) then
+				para = tab.rt:AddParagraph(first, "")
+			else
+				para = tab.rt:AddParagraph("", first)
+			end
+			place(tab, para, base + sec.n)
 			return setmetatable({}, {
 				__index = function(_, k)
 					if k == "Text" then
-						return current
+						if para.TITLE_LABEL.Text ~= "" then
+							return para.TITLE_LABEL.Text
+						end
+						return para.DESCRIPTION_LABEL.Text
 					end
 					return nil
 				end,
 				__newindex = function(_, k, v)
 					if k == "Text" then
-						current = str(v)
-						label:SetText(current)
+						local t = str(v)
+						if short(t) then
+							para.TITLE_LABEL.Text = t
+							para.DESCRIPTION_LABEL.Text = ""
+						else
+							para.TITLE_LABEL.Text = ""
+							para.DESCRIPTION_LABEL.Text = t
+						end
 					end
 				end,
 			})
 		end
+
 		return sec
 	end
 
+	-- ── group = a tab's direct area (idx 0) or one sub tab (idx >= 1) ──
+	local function newGroup(tab, idx, subName)
+		local group = { secN = 0, bannerDone = false }
+
+		local function banner()
+			if idx == 0 or group.bannerDone then
+				return
+			end
+			group.bannerDone = true
+			local h = tab.rt:AddSection("— " .. subName .. " —")
+			place(tab, h, idx * SETTINGS.GROUP_STEP)
+			styleHeader(h.TITLE_LABEL)
+			h.TITLE_LABEL.TextColor3 = Color3.fromRGB(220, 220, 228)
+			h.TITLE_LABEL.Text = subName
+		end
+
+		group.AddSection = function(_, scfg)
+			scfg = scfg or {}
+			local sname = str(scfg.Name or scfg.Title)
+			if idx > 0 and not group.bannerDone and string.lower(sname) == string.lower(subName) then
+				group.bannerDone = true -- the section header already says it
+			else
+				banner()
+			end
+			group.secN = group.secN + 1
+			local base = idx * SETTINGS.GROUP_STEP + group.secN * SETTINGS.SECTION_STEP
+			local h = tab.rt:AddSection(sname)
+			place(tab, h, base)
+			addHeader(h, sname)
+			return newSection(tab, base, sname)
+		end
+
+		return group
+	end
+
+	-- ── tab ──
 	win.AddTab = function(a, b)
 		local c = selfless(a, b) or {}
 		local name = str(c.Name or c.Title)
-		local ktab = kwin:AddTab({ Name = name, Title = name, Description = str(c.Desc) })
-		local basePage = nil
+		local icon = TAB_ICONS[name] or (type(c.Icon) == "string" and c.Icon) or DEFAULT_TAB_ICON
+
+		local tab = { name = name, subN = 0, layout = nil }
+		tab.rt = rw:MakeTab({ Title = name, Icon = icon })
+
+		local base = newGroup(tab, 0, nil)
 		local obj = {}
 		obj.AddSection = function(_, scfg)
-			if not basePage then
-				basePage = ktab:AddPage("General")
-			end
-			return makeSection(basePage, name, scfg)
+			return base:AddSection(scfg)
 		end
 		obj.AddSubTab = function(_, subName)
-			local page = ktab:AddPage(str(subName))
-			return {
-				AddSection = function(_, scfg)
-					return makeSection(page, name, scfg)
-				end,
-			}
+			tab.subN = tab.subN + 1
+			return newGroup(tab, tab.subN, str(subName))
 		end
 		return obj
+	end
+
+	-- ── notifications ──
+	win.Notify = function(a, b)
+		local n = selfless(a, b)
+		if type(n) ~= "table" then
+			n = { Content = str(n) }
+		end
+		pcall(function()
+			local icon = nil
+			if type(n.Icon) == "string" then
+				icon = n.Icon
+			end
+			rw:Notify({
+				Title = str(n.Title or n.Name or "Khang Hub"),
+				Content = str(n.Content or n.Text),
+				Duration = n.Duration or n.Time,
+				Icon = icon,
+			})
+		end)
 	end
 
 	win.SetLanguage = function(a, b)
 		local lang = selfless(a, b)
 		if type(lang) == "string" then
 			win.Language = lang
+			applyLanguage()
 		end
 	end
 
-	-- ── save / load (JSON of flag -> value; multi dropdowns store the list of selected names) ──
+	-- ── save / load (format: JSON object of flag -> value; multi dropdowns store a name list) ──
 	local function snapshot()
 		local data = {}
 		for flag, ctl in pairs(win.Flags) do
 			if not ctl.NoSave and ctl.Kind ~= "Button" then
 				local v = ctl.Value
+				if ctl.Multi and type(v) == "table" then
+					local list = {}
+					for optName, on in pairs(v) do
+						if on == true then
+							table.insert(list, optName)
+						end
+					end
+					table.sort(list)
+					v = list
+				end
 				if v ~= nil then
 					data[flag] = v
 				end
@@ -1554,6 +1387,7 @@ function UI.CreateWindow(cfg)
 		end
 		return data
 	end
+
 	win.Save = function(a, b)
 		local name = selfless(a, b)
 		if type(name) ~= "string" then
@@ -1567,6 +1401,7 @@ function UI.CreateWindow(cfg)
 		end)
 		return ok
 	end
+
 	win.Load = function(a, b)
 		local name = selfless(a, b)
 		if type(name) ~= "string" then
@@ -1585,13 +1420,23 @@ function UI.CreateWindow(cfg)
 		for flag, value in pairs(data) do
 			local ctl = win.Flags[flag]
 			if ctl and not ctl.NoSave and ctl.Kind ~= "Button" then
-				pcall(ctl.Set, value)
+				local v = value
+				if ctl.Multi then
+					local m = {}
+					if type(value) == "table" then
+						for _, optName in pairs(value) do
+							m[optName] = true
+						end
+					end
+					v = m
+				end
+				pcall(ctl.Set, v)
 			end
 		end
 		return true
 	end
 
-	-- ── teardown: one path for the close key, the Unload button and re-execution ──
+	-- ── teardown (one path for the window's own close button and for script re-execution) ──
 	local function disconnectAll()
 		for _, item in ipairs(win.Connections) do
 			pcall(function()
@@ -1602,126 +1447,44 @@ function UI.CreateWindow(cfg)
 		end
 		table.clear(win.Connections)
 	end
+
 	gui.Destroying:Connect(disconnectAll)
+
 	win.Destroy = function()
 		disconnectAll()
 		pcall(function()
-			lib:Unload()
+			lib:Destroy()
 		end)
 	end
 
-	-- ── custom look (Settings > Custom UI) ──
-	local custom = {}
-	win.CustomUI = custom
-	local main = kwin.Main
-	function custom.Window()
-		return main
+	if not hasSelect then
+		warnOnce("patch", "dropdown patch not applied (redzlib source differs); dropdown Set is disabled.")
 	end
-	local accentPending = nil
-	local function applyAccent()
-		local new = accentPending
-		accentPending = nil
-		if not new or theme.Accent == new then
-			return
-		end
-		local old = theme.Accent
-		for _, inst in ipairs(gui:GetDescendants()) do
-			pcall(function()
-				if inst:IsA("GuiObject") and inst.BackgroundColor3 == old then
-					inst.BackgroundColor3 = new
-				end
-				if (inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox")) and inst.TextColor3 == old then
-					inst.TextColor3 = new
-				end
-				if inst:IsA("UIStroke") and inst.Color == old then
-					inst.Color = new
-				end
-			end)
-		end
-		theme.Accent = new
-		theme.Purple = new
-	end
-	function custom.SetAccent(r, g, b)
-		local schedule = accentPending == nil
-		accentPending = Color3.fromRGB(r, g, b)
-		if schedule then
-			task.delay(0.25, applyAccent) -- sliders fire many times; recolor once
-		end
-	end
-	function custom.SetTransparency(alpha)
-		main.BackgroundTransparency = alpha
-	end
-	function custom.SetSize(width, height)
-		main.Size = UDim2.fromOffset(width, height)
-	end
-	function custom.SetScale(scale)
-		local ui = main:FindFirstChild("KhangScale")
-		if not ui then
-			ui = newInstance("UIScale", { Name = "KhangScale" }, main)
-		end
-		ui.Scale = scale
-	end
-	function custom.SetCorner(px)
-		local corner = main:FindFirstChildOfClass("UICorner")
-		if corner then
-			corner.CornerRadius = UDim.new(0, px)
-		end
-		local image = main:FindFirstChild("KhangBackground")
-		local imageCorner = image and image:FindFirstChildOfClass("UICorner")
-		if imageCorner then
-			imageCorner.CornerRadius = UDim.new(0, px)
-		end
-	end
-	-- id: an asset number or "rbxassetid://number" of a picture you may use; empty removes it
-	function custom.SetBackground(id, opacity)
-		local image = main:FindFirstChild("KhangBackground")
-		local digits = string.match(tostring(id or ""), "%d+")
-		if not digits then
-			if image then
-				image:Destroy()
-			end
-			return
-		end
-		if not image then
-			image = newInstance("ImageLabel", {
-				Name = "KhangBackground",
-				ZIndex = 0,
-				BackgroundTransparency = 1,
-				ScaleType = Enum.ScaleType.Crop,
-				Size = UDim2.fromScale(1, 1),
-			}, main)
-			local corner = main:FindFirstChildOfClass("UICorner")
-			newInstance("UICorner", { CornerRadius = corner and corner.CornerRadius or UDim.new(0, 14) }, image)
-		end
-		image.Image = "rbxassetid://" .. digits
-		image.ImageTransparency = 1 - math.clamp((tonumber(opacity) or 30) / 100, 0, 1)
-	end
-
-	-- ── Information tab: account and live server numbers ──
-	local lp = Players.LocalPlayer
-	local info = win.AddTab(win, { Name = "Information", Desc = "Account and server" })
-	local profile = info:AddSection({ Name = "Profile" })
-	profile:AddLabel(lp.DisplayName .. " (@" .. lp.Name .. ")  /  ID " .. tostring(lp.UserId) .. "  /  " .. tostring(lp.AccountAge) .. " days old")
-	local live = info:AddSection({ Name = "Server" }):AddLabel("...")
-	local frames = 0
-	table.insert(win.Connections, RunService.Heartbeat:Connect(function()
-		frames = frames + 1
-	end))
-	task.spawn(function()
-		while gui.Parent do
-			task.wait(1)
-			local fps = frames
-			frames = 0
-			local ping = 0
-			pcall(function()
-				ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
-			end)
-			live.Text = string.format("FPS %d  /  Ping %d ms  /  Players %d of %d", fps, ping, #Players:GetPlayers(), Players.MaxPlayers)
-		end
-	end)
-	info:AddSection({ Name = "Credits" }):AddLabel("Hub by Khang. Window and controls: KhangUI.")
 
 	return win
+end
+
+local createWindow = UI.CreateWindow
+UI.CreateWindow = function(cfg)
+	local Players = game:GetService("Players")
+	if not game:IsLoaded() then
+		game.Loaded:Wait()
+	end
+	while not Players.LocalPlayer do
+		task.wait()
+	end
+	local ok, result = pcall(createWindow, cfg)
+	if ok then
+		return result
+	end
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", {
+			Title = "Khang Hub",
+			Text = string.sub(tostring(result), 1, 200),
+			Duration = 10,
+		})
+	end)
+	error(result, 0)
 end
 
 return UI
@@ -52379,7 +52142,7 @@ do
 end
 
 do
-	-- Kaitun, written in the style of the khang config (getgenv().Configs), or getgenv().KhangKaitun.
+	-- Kaitun, written in the style of the config (getgenv().Configs), or getgenv().KhangKaitun.
 	-- It only switches on engine features that exist; anything else in the table is reported and ignored.
 	-- The engine's own stack orders the autos; this keeps them on, and puts fruit pick-up before leveling.
 	local K = getgenv().Configs or getgenv().KhangKaitun
