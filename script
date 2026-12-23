@@ -132,201 +132,6 @@ do
 	end
 end
 
--- Potato mode: runs first, before the hub builds its UI. Generic Roblox techniques (not from the scripts you sent).
--- Set getgenv().KhangPotato = false before loading to skip it. Lowering quality cannot be undone without rejoining.
-do
-	local perf = { done = false, fx = false }
-	getgenv().KhangPerf = perf
-	local function disableEffect(item)
-		if item:IsA("ParticleEmitter") or item:IsA("Trail") or item:IsA("Beam") or item:IsA("Fire") or item:IsA("Smoke") or item:IsA("Sparkles") then
-			item.Enabled = false
-		end
-	end
-	function perf.Low()
-		if perf.done then
-			return
-		end
-		perf.done = true
-		pcall(function()
-			settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
-		end)
-		pcall(function()
-			local Lighting = game:GetService("Lighting")
-			Lighting.GlobalShadows = false
-			Lighting.FogEnd = 9e9
-			for _, effect in ipairs(Lighting:GetChildren()) do
-				if effect:IsA("PostEffect") or effect:IsA("Clouds") then
-					effect.Enabled = false
-				elseif effect:IsA("Atmosphere") then
-					effect.Density = 0
-					effect.Haze = 0
-				end
-			end
-		end)
-		pcall(function()
-			local terrain = workspace.Terrain
-			terrain.WaterWaveSize = 0
-			terrain.WaterWaveSpeed = 0
-			terrain.WaterReflectance = 0
-			terrain.WaterTransparency = 0
-			if sethiddenproperty then
-				sethiddenproperty(terrain, "Decoration", false)
-			end
-		end)
-		task.spawn(function()
-			local count = 0
-			for _, item in ipairs(workspace:GetDescendants()) do
-				if item:IsA("BasePart") and item ~= workspace.Terrain then
-					pcall(function()
-						item.Material = Enum.Material.SmoothPlastic
-						item.Reflectance = 0
-						item.CastShadow = false
-					end)
-				end
-				count = count + 1
-				if count % 400 == 0 then
-					task.wait()
-				end
-			end
-		end)
-	end
-	function perf.Fx()
-		if perf.fx then
-			return
-		end
-		perf.fx = true
-		task.spawn(function()
-			local count = 0
-			for _, item in ipairs(workspace:GetDescendants()) do
-				pcall(disableEffect, item)
-				count = count + 1
-				if count % 400 == 0 then
-					task.wait()
-				end
-			end
-		end)
-		perf.Conn = workspace.DescendantAdded:Connect(function(item)
-			pcall(disableEffect, item)
-		end)
-	end
-	local GRAY = Color3.fromRGB(140, 140, 140)
-	local DARK = Color3.fromRGB(100, 100, 100)
-	-- characters, humanoid models and enemy/npc folders are left alone, as in the file you sent
-	local function protected(item)
-		local Players = game:GetService("Players")
-		local node = item
-		while node and node ~= workspace do
-			if node:IsA("Model") and (Players:GetPlayerFromCharacter(node) or node:FindFirstChildOfClass("Humanoid")) then
-				return true
-			end
-			local name = string.lower(node.Name)
-			if name == "enemies" or name == "enemy" or name == "npcs" or name == "npc" or name == "mobs" then
-				return true
-			end
-			node = node.Parent
-		end
-		return false
-	end
-	local function grayOne(item)
-		if item:IsA("BasePart") then
-			if item ~= workspace.Terrain and not protected(item) then
-				pcall(function()
-					item.Material = Enum.Material.Plastic
-					item.Color = GRAY
-					item.Reflectance = 0
-					item.CastShadow = false
-					if item:IsA("MeshPart") then
-						item.TextureID = ""
-					end
-				end)
-			end
-		elseif item:IsA("Decal") or item:IsA("Texture") then
-			if not protected(item) then
-				pcall(function()
-					item.Transparency = 1
-				end)
-			end
-		elseif item:IsA("SurfaceAppearance") then
-			if not protected(item) then
-				pcall(function()
-					item.ColorMap = ""
-					item.NormalMap = ""
-					item.RoughnessMap = ""
-					item.MetalnessMap = ""
-				end)
-			end
-		elseif item:IsA("PointLight") or item:IsA("SpotLight") or item:IsA("SurfaceLight") then
-			pcall(function()
-				item.Enabled = false
-			end)
-		end
-	end
-	function perf.Gray()
-		if perf.gray then
-			return
-		end
-		perf.gray = true
-		pcall(function()
-			local Lighting = game:GetService("Lighting")
-			Lighting.Ambient = DARK
-			Lighting.OutdoorAmbient = DARK
-			Lighting.Brightness = 2
-			Lighting.EnvironmentDiffuseScale = 0
-			Lighting.EnvironmentSpecularScale = 0
-			Lighting.ExposureCompensation = 0
-			Lighting.GlobalShadows = false
-			Lighting.FogEnd = 100000
-			Lighting.FogStart = 100000
-			Lighting.ClockTime = 12
-			Lighting.ShadowSoftness = 0
-			Lighting.Outlines = false
-		end)
-		pcall(function()
-			workspace.CurrentCamera.ClearColor = DARK
-		end)
-		pcall(function()
-			local terrain = workspace.Terrain
-			terrain.WaterWaveSize = 0
-			terrain.WaterWaveSpeed = 0
-			terrain.WaterReflectance = 0
-			terrain.WaterTransparency = 1
-			if sethiddenproperty then
-				sethiddenproperty(terrain, "Decoration", false)
-			end
-		end)
-		task.spawn(function()
-			local count = 0
-			for _, item in ipairs(workspace:GetDescendants()) do
-				grayOne(item)
-				count = count + 1
-				if count % 300 == 0 then
-					task.wait()
-				end
-			end
-		end)
-		perf.GrayConn = workspace.DescendantAdded:Connect(function(item)
-			grayOne(item)
-		end)
-	end
-	function perf.Stop()
-		if perf.Conn then
-			perf.Conn:Disconnect()
-			perf.Conn = nil
-		end
-		if perf.GrayConn then
-			perf.GrayConn:Disconnect()
-			perf.GrayConn = nil
-		end
-	end
-	if getgenv().KhangPotato ~= false then
-		pcall(perf.Low)
-		pcall(perf.Fx)
-		if setfpscap then
-			pcall(setfpscap, 30)
-		end
-	end
-end
-
 if (function()
 	if typeof(game) == "Instance" then
 		if typeof(workspace) == "Instance" then
@@ -404,15 +209,15 @@ end)() then
 
 				do
 					pcall(function()
-						game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Khang TH", Text = "Loading script...", Duration = 5 })
+						game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Khang Hub", Text = "Loading script...", Duration = 5 })
 					end)
 
 					local v16
 
-					-- UI: KhangUI adapter (source: khang_ui.lua)
+					-- UI: redzlib adapter (source: khang_ui.lua)
 					v16 = (function()
 -- khang_ui.lua
--- Adapter: draws the Khang TH script with redzlib (redz-V5-remake) while keeping the
+-- Adapter: draws the Khang Hub script with redzlib (redz-V5-remake) while keeping the
 -- window / tab / section / element surface the script was written against.
 --
 -- Provenance of every redzlib name used below: read from
@@ -428,17 +233,17 @@ local Stats = game:GetService("Stats")
 -- ───────────────────────── settings ─────────────────────────
 local SETTINGS = {
 	RedzUrl = "https://raw.githubusercontent.com/tlredz/Library/refs/heads/main/redz-V5-remake/main.luau",
-	Title = "KHANG TH",
-	SubTitle = "Blox Fruits  /  by Khang",
+	Title = "Khang Hub",
+	SubTitle = "Blox Fruits",
 	-- redzlib persists window size / tab width here (no "/" allowed by redzlib).
-	ScriptFolder = "KhangTrash",
+	ScriptFolder = "KhangHub",
 	-- The script itself reads and writes Khang/<name>.json, so Save/Load must use that folder.
 	SaveDir = "Khang",
 	ToggleKey = Enum.KeyCode.LeftControl,
 	Accent = Color3.fromRGB(0, 255, 255),
 	Teal = Color3.fromRGB(62, 170, 176),
 	Purple = Color3.fromRGB(140, 144, 150),
-	TabWidth = 135,
+	TabWidth = 150,
 	-- Your own faded picture (an rbxassetid you have the rights to). Empty = none.
 	BackgroundImage = "",
 	-- Static numbers copied from your paste. They are not live counts.
@@ -659,7 +464,7 @@ local function decorate(win, rw, gui)
 
 	local corner = window:FindFirstChildOfClass("UICorner")
 	if corner then
-		corner.CornerRadius = UDim.new(0, 8)
+		corner.CornerRadius = UDim.new(0, 6)
 	end
 
 	newInstance("UIStroke", {
@@ -730,7 +535,7 @@ local function decorate(win, rw, gui)
 			Size = UDim2.new(1, 0, 0, 26),
 			BackgroundColor3 = Color3.fromRGB(28, 29, 33),
 		}, scroll)
-		newInstance("UICorner", { CornerRadius = UDim.new(0, 8) }, holder)
+		newInstance("UICorner", { CornerRadius = UDim.new(0, 6) }, holder)
 		newInstance("UIStroke", { Color = Color3.fromRGB(44, 46, 52), Thickness = 1 }, holder)
 		newInstance("ImageLabel", {
 			Size = UDim2.fromOffset(13, 13),
@@ -774,6 +579,16 @@ local function decorate(win, rw, gui)
 		end))
 	end
 
+	-- squarer corners on rows and buttons (round knobs keep their shape)
+	local function square(item)
+		if item:IsA("UICorner") and item.Parent ~= window and item.CornerRadius.Scale == 0 and item.CornerRadius.Offset > 4 then
+			item.CornerRadius = UDim.new(0, 4)
+		end
+	end
+	for _, item in ipairs(window:GetDescendants()) do
+		square(item)
+	end
+	table.insert(win.Connections, window.DescendantAdded:Connect(square))
 end
 
 
@@ -816,7 +631,7 @@ local function buildInfoTab(win, rw, gui)
 	end)
 
 	section("Credits")
-	info:AddParagraph("Khang TH", "Khang TH hub.\nUI: redzlib by tlredz.")
+	info:AddParagraph("Khang Hub", "Hub by Khang.\nUI: redzlib by tlredz.")
 end
 
 -- ───────────────────────── window ─────────────────────────
@@ -829,39 +644,15 @@ function UI.CreateWindow(cfg)
 	local theme = registerTheme(lib)
 
 	local rw = lib:MakeWindow({
-		Title = "KHANG TH",
+		Title = SETTINGS.Title,
 		SubTitle = SETTINGS.SubTitle,
 		ScriptFolder = SETTINGS.ScriptFolder,
 	})
-
-	-- Override redzlib's previously saved oversized dimensions on every launch.
-	task.spawn(function()
-		for _ = 1, 30 do
-			local root = findGui()
-			local window = root and root:FindFirstChild("Window")
-			if window then
-				window.Size = UDim2.fromOffset(720, 500)
-				local scale = window:FindFirstChild("KhangScale")
-				if scale and scale:IsA("UIScale") then scale.Scale = 0.82 end
-				break
-			end
-			task.wait(0.1)
-		end
-	end)
 
 	rw:NewMinimizer({ KeyCode = SETTINGS.ToggleKey })
 
 	local gui = findGui()
 	assert(gui, "[KhangUI] redzlib ScreenGui 'redz-library-v5' not found after MakeWindow")
-	-- Normalize the actual visible title in case redzlib restored an older title.
-	for _, item in ipairs(gui:GetDescendants()) do
-		if item:IsA("TextLabel") or item:IsA("TextButton") then
-			local n = string.lower(tostring(item.Text))
-			if n:find("khang th", 1, true) and (n:find("blox", 1, true) or n == "khang th") then
-				item.Text = "KHANG TH"
-			end
-		end
-	end
 
 	local win = {
 		Gui = gui,
@@ -969,7 +760,7 @@ function UI.CreateWindow(cfg)
 				Size = UDim2.fromScale(1, 1),
 			}, window)
 			local corner = window:FindFirstChildOfClass("UICorner")
-			newInstance("UICorner", { CornerRadius = corner and corner.CornerRadius or UDim.new(0, 8) }, image)
+			newInstance("UICorner", { CornerRadius = corner and corner.CornerRadius or UDim.new(0, 6) }, image)
 		end
 		image.Image = "rbxassetid://" .. digits
 		image.ImageTransparency = 1 - math.clamp((tonumber(opacity) or 30) / 100, 0, 1)
@@ -1340,7 +1131,7 @@ function UI.CreateWindow(cfg)
 	win.AddTab = function(a, b)
 		local c = selfless(a, b) or {}
 		local name = str(c.Name or c.Title)
-		local icon = TAB_ICONS[name] or (type(c.Icon) == "string" and c.Icon) or DEFAULT_TAB_ICON
+		local icon = nil -- plain text tab list, no icons
 
 		local tab = { name = name, subN = 0, layout = nil }
 		tab.rt = rw:MakeTab({ Title = name, Icon = icon })
@@ -1369,7 +1160,7 @@ function UI.CreateWindow(cfg)
 				icon = n.Icon
 			end
 			rw:Notify({
-				Title = str(n.Title or n.Name or "Khang TH"),
+				Title = str(n.Title or n.Name or "Khang Hub"),
 				Content = str(n.Content or n.Text),
 				Duration = n.Duration or n.Time,
 				Icon = icon,
@@ -1500,7 +1291,7 @@ UI.CreateWindow = function(cfg)
 	end
 	pcall(function()
 		game:GetService("StarterGui"):SetCore("SendNotification", {
-			Title = "KHANG TH",
+			Title = "Khang Hub",
 			Text = string.sub(tostring(result), 1, 200),
 			Duration = 10,
 		})
@@ -27895,7 +27686,7 @@ end
 					end
 
 					v11 = v16.CreateWindow({
-						Title = "KHANG TH",
+						Title = "KHANG HUB",
 						SubTitle = "B L O X  F R U I T S",
 						Owner = "Khang",
 						Version = "Z 1.0",
@@ -31906,7 +31697,7 @@ end
 						["Servers for the picked boss or island"] = "Server của boss / đảo đang chọn",
 						["Hop until a picked boss is up, then kill it"] = "Hop tới khi có boss đã chọn rồi giết",
 						["Moon, Mirage, Kitsune, raids"] = "Trăng, Mirage, Kitsune, raid",
-						["Khang TH server finder"] = "Bộ tìm server Khang TH",
+						["Khang Hub server finder"] = "Bộ tìm server Khang Hub",
 						["Stays once a picked boss is in this server"] = "Dừng hop khi server có boss đã chọn",
 						["Stays once a picked event is in this server"] = "Dừng hop khi server có sự kiện đã chọn",
 						["Optional, joins fresh servers sooner"] = "Không bắt buộc, vào server mới sớm hơn",
@@ -44111,6 +43902,10 @@ khangHub.Add(ui.Section, "Toggle", {
 
 										if fails then
 											if fails >= 3 then
+if tbl24.ChipWithFruit(arg) then
+arg.Fails = 0
+return
+end
 												return "Can't Buy " .. tbl20.Chip .. " Chip - Needs Beli / A Fruit"
 											end
 											fails2 = arg.Fails or 0
@@ -44152,6 +43947,10 @@ khangHub.Add(ui.Section, "Toggle", {
 
 								if fails then
 									if fails >= 3 then
+if tbl24.ChipWithFruit(arg) then
+arg.Fails = 0
+return
+end
 										return "Can't Buy " .. tbl20.Chip .. " Chip - Needs Beli / A Fruit"
 									end
 									fails2 = arg.Fails or 0
@@ -44183,7 +43982,38 @@ khangHub.Add(ui.Section, "Toggle", {
 					return "Raids Are In Sea 2 And Sea 3"
 				end
 
-				tbl24.AwakenOnly = function(arg)
+				tbl24.ChipWithFruit = function(arg)
+	-- the raid NPC also accepts a fruit instead of Beli (as in the Zen Hub file: fruits up to 490000); cheapest first
+	if not tbl20.FruitChip or os.clock() - (arg.FruitTry or -math.huge) < 60 then
+		return false
+	end
+	arg.FruitTry = os.clock()
+	local ok, shop = pcall(khangHub.Invoke, "GetFruits", false)
+	if not ok or type(shop) ~= "table" then
+		return false
+	end
+	local list = {}
+	for _, item in pairs(shop) do
+		if type(item) == "table" and type(item.Name) == "string" and type(item.Price) == "number" and item.Price <= 490000 then
+			table.insert(list, item)
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.Price < b.Price
+	end)
+	for _, item in ipairs(list) do
+		if khangHub.FindTool("Special Microchip") then
+			return true
+		end
+		arg.Log("Chip with fruit: " .. item.Name)
+		pcall(khangHub.Invoke, "LoadFruit", item.Name)
+		pcall(khangHub.Invoke, "RaidsNpc", "Select", tbl20.Chip)
+		khangHub.Wait(arg, 0.3)
+	end
+	return khangHub.FindTool("Special Microchip") ~= nil
+end
+
+tbl24.AwakenOnly = function(arg)
 					if tbl24.InRaid() then
 						return "Finish The Raid First"
 					end
@@ -44742,6 +44572,15 @@ khangHub.Add(ui.Section, "Toggle", {
 				})
 
 				khangHub.Add(v, "Toggle", {
+		Name = "Chip From Cheapest Fruit",
+		Vietnamese = "Chip Bằng Trái Rẻ Nhất",
+		Desc = "When Beli is short, pay for the chip with the cheapest fruit you own (up to 490k)",
+		Flag = "ZRaidFruitChip",
+		Default = true,
+		Callback = hunt.Set(tbl20, "FruitChip"),
+	})
+
+	khangHub.Add(v, "Toggle", {
 					Name = "Kill Aura Island 4-5",
 					Vietnamese = "Kill Aura Đảo 4-5",
 					Desc = "Instant kill raid mobs from island 4",
@@ -51989,10 +51828,10 @@ do
 				pcall(control.Set, false)
 			end
 		end
-		khangHub.Notify("Khang TH", "Everything is off")
+		khangHub.Notify("Khang Hub", "Everything is off")
 	end)
 
-	khangHub.Button(section, "Unload Khang TH", "Gỡ Khang TH", "Stops everything and closes the hub", function()
+	khangHub.Button(section, "Unload Khang Hub", "Gỡ Khang Hub", "Stops everything and closes the hub", function()
 		local K = getgenv().Configs or getgenv().KhangKaitun
 		if type(K) == "table" then
 			K.Enabled = false
@@ -52009,73 +51848,10 @@ do
 end
 
 do
-	-- Performance and the Discord report, in Settings > Utility.
+	-- The Discord report, in Settings > Utility (potato mode and the setup are separate files).
 	local HttpService = game:GetService("HttpService")
 	local section = v11:AddTab({ Name = "Settings" }):AddSection({ Name = "Utility", Desc = "AFK, rejoin, screen", Icon = "settings" })
 
-	khangHub.Add(section, "Toggle", {
-		Name = "Low Graphics",
-		Vietnamese = "Đồ Họa Thấp",
-		Desc = "Quality 1, no shadows, flat materials (rejoin to undo)",
-		Flag = "KhangLowGfx",
-		Default = true,
-		Callback = function(on)
-			if on and getgenv().KhangPerf then
-				pcall(getgenv().KhangPerf.Low)
-			end
-		end,
-	})
-	khangHub.Add(section, "Toggle", {
-		Name = "Remove Effects",
-		Vietnamese = "Xóa Hiệu Ứng",
-		Desc = "Switches off particles, trails and beams (rejoin to undo)",
-		Flag = "KhangNoFx",
-		Default = true,
-		Callback = function(on)
-			if on and getgenv().KhangPerf then
-				pcall(getgenv().KhangPerf.Fx)
-			end
-		end,
-	})
-	khangHub.Add(section, "Toggle", {
-		Name = "Plastic Gray (fix lag)",
-		Vietnamese = "Xám Nhựa (giảm lag)",
-		Desc = "Everything gray plastic, no textures or lights (rejoin to undo)",
-		Flag = "KhangGray",
-		Default = false,
-		Callback = function(on)
-			if on and getgenv().KhangPerf then
-				pcall(getgenv().KhangPerf.Gray)
-			end
-		end,
-	})
-	khangHub.Add(section, "Toggle", {
-		Name = "3D Rendering Off",
-		Vietnamese = "Tắt Render 3D",
-		Desc = "For AFK on very weak PCs: the screen goes blank, the script keeps running",
-		Flag = "KhangNo3D",
-		Default = false,
-		Callback = function(on)
-			pcall(function()
-				game:GetService("RunService"):Set3dRenderingEnabled(not on)
-			end)
-		end,
-	})
-	khangHub.Add(section, "Slider", {
-		Name = "FPS Cap",
-		Vietnamese = "Giới Hạn FPS",
-		Desc = "Lower is lighter on weak PCs",
-		Flag = "KhangFpsCap",
-		Min = 15,
-		Max = 120,
-		Step = 5,
-		Default = 30,
-		Callback = function(value)
-			if setfpscap then
-				pcall(setfpscap, value)
-			end
-		end,
-	})
 
 	-- Discord report (your own webhook link; nothing is sent unless you switch it on)
 	local requestFn = request or http_request or (syn and syn.request) or (fluxus and fluxus.request)
@@ -52099,10 +51875,10 @@ do
 			return { name = name, value = tostring(value == nil and "?" or value), inline = true }
 		end
 		local body = HttpService:JSONEncode({
-			username = "Khang TH",
+			username = "Khang Hub",
 			embeds = {
 				{
-					title = "Khang TH report",
+					title = "Khang Hub report",
 					description = reason,
 					color = 65535,
 					fields = {
@@ -52160,164 +51936,6 @@ do
 			end
 		end
 	end)
-end
-
-do
-	-- Kaitun, written in the style of the realkid config (getgenv().Configs), or getgenv().KhangKaitun.
-	-- It only switches on engine features that exist; anything else in the table is reported and ignored.
-	-- The engine's own stack orders the autos; this keeps them on, and puts fruit pick-up before leveling.
-	local K = getgenv().Configs or getgenv().KhangKaitun
-	if type(K) == "table" and K.Enabled ~= false then
-		local CollectionService = game:GetService("CollectionService")
-		local function say(message)
-			warn("[Kaitun] " .. message)
-		end
-
-		local Q = type(K.Quest) == "table" and K.Quest or {}
-		for _, key in ipairs({ "GetMelee", "Sword", "Gun", "Auto Active Race V4", "Hop Fruits", "Hop Near", "Team" }) do
-			if K[key] ~= nil and K[key] ~= false then
-				say(key .. " is not available in this build and is ignored.")
-			end
-		end
-		if Q["RGB Haki"] then
-			say("RGB Haki is not available in this build and is ignored.")
-		end
-
-		local function setFlag(name, value)
-			local control = v11.Flags[name]
-			if control and control.Value ~= value then
-				pcall(control.Set, value)
-			end
-		end
-
-		-- autos made by khangHub.AddAuto are found by display name in the engine's stack
-		local function setAuto(name, value)
-			for _, entry in ipairs(khangHub.Stack.Entries) do
-				local options = entry.Options
-				local control = entry.Row and entry.Row.Control
-				if options and options.Name == name and control then
-					if control.Value ~= value then
-						pcall(control.Set, value)
-					end
-					return
-				end
-			end
-			say("auto not found: " .. name)
-		end
-
-		-- what the table asks for, as engine auto names
-		local want = { ["Auto Unlock Sea 2"] = true, ["Auto Unlock Sea 3"] = true }
-		if Q["Evo Race V1"] or Q["Evo Race V2"] then
-			want["Auto Race V2 V3"] = true
-		end
-		if Q["Pull Lerver"] or Q["Pull Lever"] then
-			want["Auto Temple Of Time"] = true
-		end
-		if type(K.Autos) == "table" then
-			for name, on in pairs(K.Autos) do
-				if on == true then
-					want[name] = true
-				end
-			end
-		end
-
-		-- world fruits are the instances tagged "Fruit" (the tag the engine's own finder uses)
-		local function fruitSpawned()
-			local ok, list = pcall(CollectionService.GetTagged, CollectionService, "Fruit")
-			return ok and #list > 0
-		end
-
-		local function pickAllFruits()
-			local pick = v11.Flags.FruitPick
-			if pick and type(pick.Values) == "table" then
-				local all = {}
-				for _, name in ipairs(pick.Values) do
-					if name ~= "None" then
-						all[name] = true
-					end
-				end
-				if next(all) then
-					pcall(pick.Set, all)
-				end
-			end
-		end
-
-		local function applyOnce()
-			if type(K["FPS Limit"]) == "number" then
-				local control = v11.Flags.KhangFpsCap
-				if control then
-					pcall(control.Set, math.clamp(K["FPS Limit"], 15, 120))
-				end
-			end
-			if K["Boost FPS"] ~= nil then
-				setFlag("KhangLowGfx", K["Boost FPS"] == true)
-				setFlag("KhangNoFx", K["Boost FPS"] == true)
-			end
-			local hook = K.Webhook
-			if type(hook) == "table" and type(hook.URL) == "string" and hook.URL ~= "" then
-				local url = v11.Flags.KhangHookUrl
-				local every = v11.Flags.KhangHookEvery
-				if url then
-					pcall(url.Set, hook.URL)
-				end
-				if every then
-					pcall(every.Set, math.clamp(math.floor((tonumber(hook.Interval) or 600) / 60 + 0.5), 1, 60))
-				end
-				setFlag("KhangHookOn", true)
-			end
-		end
-
-		local huntingFruit = false
-		local function tick()
-			if K.Enabled == false then
-				return
-			end
-			local weapon = v11.Flags.FarmWeapon
-			local wantWeapon = K.Weapon or "Melee"
-			if weapon and weapon.Value ~= wantWeapon then
-				pcall(weapon.Set, wantWeapon)
-			end
-
-			local wantFruit = K["Collect Fruits"] ~= false and fruitSpawned()
-			if wantFruit then
-				if not huntingFruit then
-					huntingFruit = true
-					pickAllFruits()
-				end
-				setFlag("AutoFarmLevel", false)
-				setFlag("AutoFindFruit", true)
-			else
-				huntingFruit = false
-				setFlag("AutoFindFruit", false)
-				if K.Level ~= false then
-					local mode = v11.Flags.FarmMode
-					if mode and mode.Value ~= "Level" then
-						pcall(mode.Set, "Level")
-					end
-					setFlag("AutoFarmLevel", true)
-				end
-			end
-
-			setFlag("AutoStoreFruit", K["Store Fruits"] ~= false)
-			setFlag("ZFStatKaitun", K["Auto Stats"] ~= false)
-			for name in pairs(want) do
-				setAuto(name, true)
-			end
-		end
-
-		task.spawn(function()
-			task.wait(8) -- let the engine finish building and loading its saved config
-			say("running")
-			pcall(applyOnce)
-			while v11.Gui.Parent do
-				local ok, err = pcall(tick)
-				if not ok then
-					say("tick error: " .. tostring(err))
-				end
-				task.wait(3) -- re-asserted every few seconds, so dying or a manual toggle cannot leave the hub idle
-			end
-		end)
-	end
 end
 
 do
@@ -52434,97 +52052,8 @@ do
 end
 
 do
-	-- Quick Setup: one dropdown + Apply sets a group of features at once. Only the listed features are touched.
-	local section = v11:AddTab({ Name = "Settings" }):AddSection({ Name = "Utility", Desc = "AFK, rejoin, screen", Icon = "settings" })
-	local function setFlag(name, value)
-		local control = v11.Flags[name]
-		if control and control.Value ~= value then
-			pcall(control.Set, value)
-		end
-	end
-	local function setAuto(name, value)
-		for _, entry in ipairs(khangHub.Stack.Entries) do
-			local control = entry.Row and entry.Row.Control
-			if entry.Options and entry.Options.Name == name and control then
-				if control.Value ~= value then
-					pcall(control.Set, value)
-				end
-				return
-			end
-		end
-	end
-	local PRESETS = {
-		["Level farm"] = function()
-			setFlag("KhangFarmBoss", false)
-			setFlag("AutoFindFruit", false)
-			local mode = v11.Flags.FarmMode
-			if mode then
-				pcall(mode.Set, "Level")
-			end
-			setFlag("AutoFarmLevel", true)
-			setFlag("ZFStatKaitun", true)
-			setAuto("Auto Castle Raid", false)
-			setAuto("Auto Factory", false)
-		end,
-		["Level + events"] = function()
-			setFlag("KhangFarmBoss", false)
-			local mode = v11.Flags.FarmMode
-			if mode then
-				pcall(mode.Set, "Level")
-			end
-			setFlag("AutoFarmLevel", true)
-			setFlag("ZFStatKaitun", true)
-			setAuto("Auto Castle Raid", true)
-			setAuto("Auto Factory", true)
-		end,
-		["Fruit hunter"] = function()
-			setFlag("AutoFarmLevel", false)
-			local pick = v11.Flags.FruitPick
-			if pick and type(pick.Values) == "table" then
-				local all = {}
-				for _, name in ipairs(pick.Values) do
-					if name ~= "None" then
-						all[name] = true
-					end
-				end
-				if next(all) then
-					pcall(pick.Set, all)
-				end
-			end
-			setFlag("AutoStoreFruit", true)
-			setFlag("AutoFindFruit", true)
-		end,
-		["Very weak PC"] = function()
-			setFlag("KhangLowGfx", true)
-			setFlag("KhangNoFx", true)
-			setFlag("KhangGray", true)
-			local cap = v11.Flags.KhangFpsCap
-			if cap then
-				pcall(cap.Set, 15)
-			end
-			setFlag("KhangNo3D", true)
-		end,
-	}
-	local names = { "Level farm", "Level + events", "Fruit hunter", "Very weak PC" }
-	local chosen = names[1]
-	khangHub.Add(section, "Dropdown", {
-		Name = "Quick Setup",
-		Vietnamese = "Cài Đặt Nhanh",
-		Desc = "Pick a group of features, then press Apply",
-		Flag = "KhangPreset",
-		Options = names,
-		Default = names[1],
-		Callback = function(value)
-			chosen = value
-		end,
-	})
-	khangHub.Button(section, "Apply Quick Setup", "Áp Dụng Cài Đặt Nhanh", nil, function()
-		local apply = PRESETS[chosen]
-		if apply then
-			pcall(apply)
-			khangHub.Notify("Quick Setup", chosen)
-		end
-	end)
+	-- Handle for the separate setup/kaitun file (khang_kaitun.lua).
+	getgenv().KhangHubApi = { Flags = v11.Flags, Stack = khangHub.Stack, Gui = v11.Gui, Notify = khangHub.Notify }
 end
 
 			do
@@ -70511,7 +70040,7 @@ end
 					if v19 then
 						return { Kind = tbl31.Activity(v19), Mode = "Compact", Title = v19, Value = v19 }
 					end
-					return { Kind = "Idle", Mode = "Idle", Title = "Khang TH" }
+					return { Kind = "Idle", Mode = "Idle", Title = "Khang Hub" }
 				end
 
 				tbl31.Detail = function()
@@ -70526,7 +70055,7 @@ end
 						beli = data
 					end
 
-					local tbl46 = { Kind = "Travel", Mode = "Expanded", Title = tbl31.StatusText() or "Khang TH" }
+					local tbl46 = { Kind = "Travel", Mode = "Expanded", Title = tbl31.StatusText() or "Khang Hub" }
 					local v19 = tbl31.Lang("Beli ", "Beli ")
 					local v20 = tostring
 					local v21 = beli
@@ -71176,7 +70705,7 @@ end
 									Boat = tbl31.Lang("Boat", "Thuyền"),
 									Kick = "Security",
 									Weapon = tbl31.Lang("Weapon", "Vũ Khí"),
-								})[alert.Tag] or "Khang TH"
+								})[alert.Tag] or "Khang Hub"
 
 								v23.Sub = alert.Text
 								v23.Value = ""
@@ -72902,7 +72431,7 @@ end
 					if tbl32.Alive then
 						local insert = table.insert
 						local queue = tbl32.Queue
-						local tbl38 = { Title = tostring(arg or "Khang TH") }
+						local tbl38 = { Title = tostring(arg or "Khang Hub") }
 						local v19 = tostring
 						local v20, str3
 
@@ -73311,14 +72840,14 @@ end
 					local v19 = tbl37.Chunk()
 
 					if v19 then
-						tbl34.Push(arg.title or arg.label or "Khang TH", tbl35.Lang("Khang TH updating…", "Khang TH đang cập nhật…"), 3)
+						tbl34.Push(arg.title or arg.label or "Khang Hub", tbl35.Lang("Khang Hub updating…", "Khang Hub đang cập nhật…"), 3)
 						task.wait(3)
 						pcall(v11.Destroy)
 						task.defer(v19)
 						return
 					end
 
-					tbl34.Push(arg.title or arg.label or "Khang TH", tbl35.Lang("Update available, re-execute the script", "Có bản cập nhật, chạy lại script nhé"), 12)
+					tbl34.Push(arg.title or arg.label or "Khang Hub", tbl35.Lang("Update available, re-execute the script", "Có bản cập nhật, chạy lại script nhé"), 12)
 				end
 
 				tbl37.Run = function(arg)
