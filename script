@@ -43816,6 +43816,31 @@ khangHub.Add(ui.Section, "Toggle", {
 					return "Awaken: " .. tostring(Awakener) .. " -> " .. tostring(Awakener2)
 				end
 
+				tbl24.FruitShop = function()
+					for _, extra in ipairs({ "none", "false" }) do
+						local ok, shop
+						if extra == "none" then
+							ok, shop = pcall(khangHub.Invoke, "GetFruits")
+						else
+							ok, shop = pcall(khangHub.Invoke, "GetFruits", false)
+						end
+						if ok and type(shop) == "table" and next(shop) ~= nil then
+							return shop
+						end
+					end
+					return nil
+				end
+
+				tbl24.BuyChip = function(arg)
+					local ok, first, second = pcall(khangHub.Invoke, "RaidsNpc", "Select", tbl20.Chip)
+					local shown = ok and tostring(first) or ("error: " .. tostring(first))
+					if ok and second ~= nil then
+						shown = shown .. ", " .. tostring(second)
+					end
+					arg.Log("Buy Chip " .. tostring(tbl20.Chip) .. " -> " .. shown)
+					return ok, first
+				end
+
 				tbl24.Run = function(arg)
 					if tbl21.RaidSpots[khangHub.GetSea()] then
 						if tbl24.InRaid() then
@@ -43873,7 +43898,7 @@ end
 												fails2 = 0
 												arg.Fails = fails2 + 1
 												arg.Log("Buy Chip " .. tbl20.Chip)
-												khangHub.Invoke("RaidsNpc", "Select", tbl20.Chip)
+												tbl24.BuyChip(arg)
 												khangHub.Wait(arg, 2)
 												khangHub.Wait(arg, 0.2)
 												return
@@ -43882,7 +43907,7 @@ end
 
 										arg.Fails = fails2 + 1
 										arg.Log("Buy Chip " .. tbl20.Chip)
-										khangHub.Invoke("RaidsNpc", "Select", tbl20.Chip)
+										tbl24.BuyChip(arg)
 										khangHub.Wait(arg, 2)
 									end
 								end
@@ -43918,7 +43943,7 @@ end
 										fails2 = 0
 										arg.Fails = fails2 + 1
 										arg.Log("Buy Chip " .. tbl20.Chip)
-										khangHub.Invoke("RaidsNpc", "Select", tbl20.Chip)
+										tbl24.BuyChip(arg)
 										khangHub.Wait(arg, 2)
 										khangHub.Wait(arg, 0.2)
 										return
@@ -43927,7 +43952,7 @@ end
 
 								arg.Fails = fails2 + 1
 								arg.Log("Buy Chip " .. tbl20.Chip)
-								khangHub.Invoke("RaidsNpc", "Select", tbl20.Chip)
+								tbl24.BuyChip(arg)
 								khangHub.Wait(arg, 2)
 							end
 						end
@@ -43939,36 +43964,84 @@ end
 					return "Raids Are In Sea 2 And Sea 3"
 				end
 
-				tbl24.ChipWithFruit = function(arg)
+				tbl24.HeldFruits = function()
+					local list = {}
+					local localPlayer = Players.LocalPlayer
+					for _, container in ipairs({ localPlayer.Character, localPlayer.Backpack }) do
+						if container then
+							for _, tool in ipairs(container:GetChildren()) do
+								if tool:IsA("Tool") and type(tool:GetAttribute("OriginalName")) == "string" then
+									table.insert(list, tool)
+								end
+							end
+						end
+					end
+					return list
+				end
 
-	if not tbl20.FruitChip or os.clock() - (arg.FruitTry or -math.huge) < 60 then
-		return false
-	end
-	arg.FruitTry = os.clock()
-	local ok, shop = pcall(khangHub.Invoke, "GetFruits", false)
-	if not ok or type(shop) ~= "table" then
-		return false
-	end
-	local list = {}
-	for _, item in pairs(shop) do
-		if type(item) == "table" and type(item.Name) == "string" and type(item.Price) == "number" and item.Price <= 490000 then
-			table.insert(list, item)
-		end
-	end
-	table.sort(list, function(a, b)
-		return a.Price < b.Price
-	end)
-	for _, item in ipairs(list) do
-		if khangHub.FindTool("Special Microchip") then
-			return true
-		end
-		arg.Log("Chip with fruit: " .. item.Name)
-		pcall(khangHub.Invoke, "LoadFruit", item.Name)
-		pcall(khangHub.Invoke, "RaidsNpc", "Select", tbl20.Chip)
-		khangHub.Wait(arg, 0.3)
-	end
-	return khangHub.FindTool("Special Microchip") ~= nil
-end
+				tbl24.StoreHeld = function()
+					local names = {}
+					for _, tool in ipairs(tbl24.HeldFruits()) do
+						local name = tool:GetAttribute("OriginalName")
+						local ok, stored = pcall(khangHub.Invoke, "StoreFruit", name, tool)
+						if ok and stored == true then
+							table.insert(names, name)
+						end
+					end
+					return names
+				end
+
+				tbl24.FruitChipNow = function(log)
+					if khangHub.FindTool("Special Microchip") then
+						return true
+					end
+					local shop = tbl24.FruitShop()
+					if not shop then
+						return false
+					end
+					local list = {}
+					for _, item in pairs(shop) do
+						if type(item) == "table" and type(item.Name) == "string" and type(item.Price) == "number" and item.Price <= 490000 then
+							table.insert(list, item)
+						end
+					end
+					table.sort(list, function(a, b)
+						return a.Price < b.Price
+					end)
+					local restore = tbl24.StoreHeld()
+					local got = false
+					for _, item in ipairs(list) do
+						if khangHub.FindTool("Special Microchip") then
+							got = true
+							break
+						end
+						pcall(khangHub.Invoke, "LoadFruit", item.Name)
+						task.wait(0.3)
+						if #tbl24.HeldFruits() > 0 then
+							log("Chip with fruit: " .. item.Name)
+							pcall(khangHub.Invoke, "RaidsNpc", "Select", tbl20.Chip)
+							task.wait(0.3)
+							if khangHub.FindTool("Special Microchip") then
+								got = true
+								break
+							end
+							tbl24.StoreHeld()
+							break
+						end
+					end
+					for _, name in ipairs(restore) do
+						pcall(khangHub.Invoke, "LoadFruit", name)
+					end
+					return got or khangHub.FindTool("Special Microchip") ~= nil
+				end
+
+				tbl24.ChipWithFruit = function(arg)
+					if not tbl20.FruitChip or os.clock() - (arg.FruitTry or -math.huge) < 60 then
+						return false
+					end
+					arg.FruitTry = os.clock()
+					return tbl24.FruitChipNow(arg.Log)
+				end
 
 tbl24.AwakenOnly = function(arg)
 					if tbl24.InRaid() then
@@ -44560,44 +44633,66 @@ tbl24.AwakenOnly = function(arg)
 					Callback = function()
 						task.spawn(function()
 							if not khangHub.FindTool("Special Microchip") then
-								pcall(khangHub.Invoke, "RaidsNpc", "Select", tbl20.Chip)
+								local ok, first, second = pcall(khangHub.Invoke, "RaidsNpc", "Select", tbl20.Chip)
+								khangHub.Notify("Buy Chip " .. tostring(tbl20.Chip), (ok and tostring(first) or ("error: " .. tostring(first))) .. (second ~= nil and (", " .. tostring(second)) or ""))
 							end
 						end)
 					end,
 				})
 
-				khangHub.Add(v, "Button", {
+khangHub.Add(v, "Button", {
 					Name = "Buy Chip (Cheapest Fruit)",
 					Vietnamese = "Mua Chip (Trái Rẻ Nhất)",
 					Callback = function()
-						task.spawn(function()
-							if khangHub.FindTool("Special Microchip") then
-								return
-							end
-							local ok, shop = pcall(khangHub.Invoke, "GetFruits", false)
-							if not ok or type(shop) ~= "table" then
-								return
-							end
-							local list = {}
-							for _, item in pairs(shop) do
-								if type(item) == "table" and type(item.Name) == "string" and type(item.Price) == "number" and item.Price <= 490000 then
-									table.insert(list, item)
-								end
-							end
-							table.sort(list, function(a, b)
-								return a.Price < b.Price
-							end)
-							for _, item in ipairs(list) do
-								if khangHub.FindTool("Special Microchip") then
-									return
-								end
-								pcall(khangHub.Invoke, "LoadFruit", item.Name)
-								pcall(khangHub.Invoke, "RaidsNpc", "Select", tbl20.Chip)
-								task.wait(0.3)
-							end
+						task.spawn(tbl24.FruitChipNow, function(text)
+							khangHub.Notify("Chip", text)
 						end)
 					end,
 				})
+
+				do
+					local chipLoops = {}
+					local function chipLoop(key, step)
+						return function(on)
+							local token = on and {} or nil
+							chipLoops[key] = token
+							if not on then
+								return
+							end
+							task.spawn(function()
+								while chipLoops[key] == token do
+									if not khangHub.FindTool("Special Microchip") and not tbl24.InRaid() then
+										pcall(step)
+									end
+									task.wait(5)
+								end
+							end)
+						end
+					end
+					khangHub.Add(v, "Toggle", {
+						Name = "Auto Buy Chip [Beli]",
+						Vietnamese = "Tự Mua Chip [Beli]",
+						Desc = "Buys the selected chip whenever you have none",
+						Flag = "ZChipBeli",
+						Default = false,
+						Callback = chipLoop("beli", function()
+							khangHub.Invoke("RaidsNpc", "Select", tbl20.Chip)
+						end),
+					})
+					khangHub.Add(v, "Toggle", {
+						Name = "Auto Buy Chip [Fruit]",
+						Vietnamese = "Tự Mua Chip [Trái]",
+						Desc = "Stores the held fruit, uses only one cheap fruit per chip, then hands your fruit back",
+						Flag = "ZChipFruit",
+						Default = false,
+						Callback = chipLoop("fruit", function()
+							if os.clock() - (chipLoops.fruitAt or -math.huge) >= 60 then
+								chipLoops.fruitAt = os.clock()
+								tbl24.FruitChipNow(function() end)
+							end
+						end),
+					})
+				end
 
 				do
 					local v16 = v11:AddTab({ Name = "Travel", Desc = "Seas, islands, servers", Icon = "globe" })
@@ -49987,6 +50082,7 @@ tbl24.AwakenOnly = function(arg)
 			khangHub.Button(player.Util, "FPS Boost", "Tăng FPS", "Turn off shadows and effects", player.FpsBoost)
 			khangHub.Button(player.Util, "Ultra Fix Lag", "Siêu Giảm Lag", "No skill effects, race V4, damage numbers or death effects", player.UltraFixLag)
 			khangHub.Button(player.Util, "Redeem All Codes", "Nhập Tất Cả Code", "Try every known code", player.Redeem)
+				getgenv().KhangHubActions = { FpsBoost = player.FpsBoost, UltraFixLag = player.UltraFixLag }
 
 			player.Rows.Info = khangHub.Button(player.Util, "Server Info", "Thông Tin Server", "Click to copy Job Id", function()
 				if setclipboard then
@@ -73941,8 +74037,7 @@ end
 				local function rtxApply()
 					Lighting.Ambient = Color3.fromRGB(33, 33, 33)
 					Lighting.Brightness = 0.3
-					Lighting.FogEnd = 999
-					rtx.effect.Brightness = 0.176
+								rtx.effect.Brightness = 0.176
 					rtx.effect.Contrast = 0.39
 					rtx.effect.TintColor = warm
 					local root = rtxLight()
@@ -73967,7 +74062,7 @@ end
 								return
 							end
 							rtx.on = true
-							rtx.old = { Ambient = Lighting.Ambient, Brightness = Lighting.Brightness, FogEnd = Lighting.FogEnd }
+							rtx.old = { Ambient = Lighting.Ambient, Brightness = Lighting.Brightness }
 							rtx.effect = Instance.new("ColorCorrectionEffect")
 							rtx.effect.Name = "KhangRtx"
 							rtx.effect.Parent = Lighting
@@ -73981,8 +74076,7 @@ end
 							rtx.on = false
 							Lighting.Ambient = rtx.old.Ambient
 							Lighting.Brightness = rtx.old.Brightness
-							Lighting.FogEnd = rtx.old.FogEnd
-							rtx.effect:Destroy()
+										rtx.effect:Destroy()
 							local root = rtxLight()
 							local light = root and root:FindFirstChild("KhangRtxLight")
 							if light then
@@ -77554,6 +77648,78 @@ end
 				khangHub.Button(v21, "Join Picked Server", "Hop Server Đã Chọn", "Hop vào server đang chọn trong list", function()
 					task.spawn(tbl33.JoinPicked)
 				end)
+
+				do
+					local HttpService = game:GetService("HttpService")
+					local TeleportService = game:GetService("TeleportService")
+					local ReplicatedStorage = game:GetService("ReplicatedStorage")
+					local localPlayer = game:GetService("Players").LocalPlayer
+					local quickBusy = false
+
+					local function quickHop(byPing)
+						if quickBusy then
+							return
+						end
+						quickBusy = true
+						task.spawn(function()
+							local best, cursor
+							for _ = 1, 4 do
+								local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&excludeFullGames=true&limit=100"
+								if cursor then
+									url ..= "&cursor=" .. HttpService:UrlEncode(cursor)
+								end
+								local ok, page = pcall(function()
+									return HttpService:JSONDecode(game:HttpGet(url))
+								end)
+								if not (ok and type(page) == "table" and type(page.data) == "table") then
+									break
+								end
+								for _, server in ipairs(page.data) do
+									local id = type(server) == "table" and server.id and tostring(server.id)
+									local playing = id and tonumber(server.playing)
+									local maxPlayers = tonumber(server.maxPlayers) or 12
+									if id and id ~= game.JobId and playing and playing < maxPlayers then
+										local score = byPing and tonumber(server.ping) or playing
+										if score and (not best or score < best.score) then
+											best = { id = id, score = score }
+										end
+									end
+								end
+								cursor = page.nextPageCursor
+								if not cursor or not byPing then
+									break
+								end
+							end
+							if not best then
+								khangHub.Notify("Hop Server", byPing and "No ping data in the server list" or "No server found")
+								quickBusy = false
+								return
+							end
+							khangHub.Notify("Hop Server", (byPing and "Lowest ping " or "Fewest players ") .. best.score)
+							local sent = pcall(function()
+								local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
+								if browser then
+									browser:InvokeServer("teleport", best.id)
+								else
+									TeleportService:TeleportToPlaceInstance(game.PlaceId, best.id, localPlayer)
+								end
+							end)
+							if not sent then
+								khangHub.Notify("Hop Server", "Teleport request failed")
+							end
+							task.wait(5)
+							quickBusy = false
+						end)
+					end
+
+					local quick = tbl30.Tab:AddSection({ Name = "Quick Hop", Desc = "Emptiest or lowest-ping public server", Icon = "server" })
+					khangHub.Button(quick, "Hop Lowest Players", "Hop Server Ít Người", "Public server with the fewest players", function()
+						quickHop(false)
+					end)
+					khangHub.Button(quick, "Hop Lowest Pings Server", "Hop Server Ping Thấp", "Scans up to 400 servers by ping", function()
+						quickHop(true)
+					end)
+				end
 
 				task.spawn(function()
 					task.wait(15)
